@@ -30,6 +30,8 @@ export interface InkboardProps {
   onError?: (message: string) => void;
   /** Show the history button and panel. Default: true when connected to a server. */
   showHistory?: boolean;
+  /** Take keyboard focus on mount (for full-page use). Otherwise the board takes it on first pointer contact. */
+  autoFocus?: boolean;
 }
 
 /** What the `ref` of `<Inkboard>` gives you. */
@@ -214,6 +216,10 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     setSize({ w: el.clientWidth, h: el.clientHeight });
     return () => ro.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (props.autoFocus) rootRef.current?.focus({ preventScroll: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fit once per board when it has loaded.
   const loaded = !conn || store.status === 'live' || store.rev > 0;

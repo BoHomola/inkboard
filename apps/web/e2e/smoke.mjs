@@ -19,7 +19,7 @@ const check = (ok, msg) => {
 const browser = await chromium.launch();
 
 async function open(viewport, theme = 'light', touch = false) {
-  const ctx = await browser.newContext({ viewport, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1, acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => check(false, `page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text()) && check(false, `console error: ${m.text()}`));
@@ -89,6 +89,12 @@ await page.mouse.dblclick(rp.x + 60, rp.y - 40);
 await page.waitForSelector('.ikb-text-editor');
 await page.keyboard.type('Ideas');
 await page.screenshot({ path: path.join(out, 'editing-label.png') });
+{
+  // The editor's first line must sit exactly where the label is drawn.
+  const ed = await page.locator('.ikb-text-editor').boundingBox();
+  const c = await at(page, 200, 160);
+  check(Math.abs(ed.x + ed.width / 2 - c.x) < 1.5 && Math.abs(ed.y + (18 * 1.3) / 2 - c.y) < 1.5, 'label editor is centred on the shape');
+}
 await click(page, 400, 420);
 rect = (await byType(page, 'rect'))[0];
 check(rect.text === 'Ideas', `rectangle label typed (got ${JSON.stringify(rect.text)})`);
@@ -161,6 +167,45 @@ await page.click('.ikb-style .ikb-swatch[aria-label="blue"]');
 await page.click('.ikb-style button[aria-label="Tint"]');
 rect = (await byType(page, 'rect'))[0];
 check(rect.color === 'blue' && rect.fill === 'tint', 'style panel changes the selection');
+
+// Copy and paste through the system clipboard.
+{
+  const n = (await shapes(page)).length;
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  const after = await shapes(page);
+  check(after.length === n + 1 && after.filter((s) => s.type === 'rect').length === 2, 'copy + paste duplicates the selected rectangle');
+  await page.keyboard.press('Delete');
+}
+
+// Arrow handles: bend it, then pull its end off the ellipse.
+{
+  const g = await page.evaluate((id) => {
+    const p = document.querySelector(`[data-shape="${id}"] path`).getPointAtLength(60);
+    const m = document.querySelector('.ikb-canvas g[transform]').getScreenCTM();
+    return { x: m.a * p.x + m.e, y: m.d * p.y + m.f };
+  }, arrow.id);
+  await page.mouse.click(g.x, g.y);
+  check((await page.evaluate(() => window.__inkboard.handle.current.getSelection()))[0] === arrow.id, 'clicking the arrow selects it');
+  const grab = async (name, dx, dy) => {
+    const h = await page.locator(`[data-handle="${name}"] circle`).last().boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2 + dx, h.y + h.height / 2 + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  await grab('bend', 0, 60);
+  let a = (await byType(page, 'arrow'))[0];
+  check(Math.abs(a.bend) > 30, `bend handle curves the arrow (bend ${a.bend})`);
+  await grab('to', -60, -130);
+  a = (await byType(page, 'arrow'))[0];
+  check(!a.to.bind && a.from.bind === rect.id, 'dragging an end off a shape detaches it');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  a = (await byType(page, 'arrow'))[0];
+  check(a.bend === 0 && a.to.bind === ellipse.id, 'two undos restore the arrow');
+  await click(page, rect.x + 4, rect.y + rect.h / 2);
+}
 
 // Marquee select everything, duplicate, delete the copies.
 const n0 = (await shapes(page)).length;
@@ -245,6 +290,17 @@ for (const theme of ['light', 'dark']) {
   await phone.screenshot({ path: path.join(out, `phone-${theme}.png`) });
   const sheet = await phone.locator('.ikb-style').boundingBox();
   check(sheet.x >= 0 && sheet.x + sheet.width <= 390 && sheet.y + sheet.height <= rail.y, `${theme}: style sheet fits above the toolbar`);
+  // Pinch with two fingers zooms.
+  await phone.click('.ikb-sheet-head .ikb-btn');
+  const zoomOf = () => phone.evaluate(() => document.querySelector('.ikb-canvas g[transform]').getScreenCTM().a);
+  const z0 = await zoomOf();
+  const two = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 195 - d, y: 300, id: 1 }, { x: 195 + d, y: 300, id: 2 }] });
+  await two('touchStart', 30);
+  for (let d = 40; d <= 90; d += 10) await two('touchMove', d);
+  await two('touchEnd', 0);
+  const z1 = await zoomOf();
+  check(z1 > z0 * 2, `${theme}: pinch zooms in (${z0.toFixed(2)} → ${z1.toFixed(2)})`);
+  check((await byType(phone, 'rect')).length === n + 1, `${theme}: pinching draws nothing`);
   await phone.context().close();
 }
 

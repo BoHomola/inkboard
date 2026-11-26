@@ -201,7 +201,7 @@ function BoardView({ id, theme }: { id: string; theme: 'light' | 'dark' }): Reac
           </button>
         )}
       </header>
-      <main>{local ? <Inkboard ref={handle} store={localStore} theme={theme} /> : conn ? <Inkboard ref={handle} connection={conn} theme={theme} /> : null}</main>
+      <main>{local ? <Inkboard ref={handle} store={localStore} theme={theme} autoFocus /> : conn ? <Inkboard ref={handle} connection={conn} theme={theme} autoFocus /> : null}</main>
     </div>
   );
 }
