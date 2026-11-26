@@ -154,6 +154,8 @@ npm run fonts        # regenerate font metrics/assets from @fontsource/inter
 ## Limits (for now)
 
 No rotation, no grouping/frames, straight or single-bend arrows only, no live cursors, no
-authentication in the server. Emoji render in the browser but not in server-side PNGs.
+authentication in the server. Emoji and WebP images render in the browser but not in server-side
+PNGs (images show a labelled placeholder there). Changes made while offline are kept only until the
+page is reloaded.
 
 MIT. The bundled Inter font is under the SIL Open Font License.
