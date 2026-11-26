@@ -203,7 +203,8 @@ export interface RenderResult {
 
 function gridLayer(view: Box, theme: Theme): string {
   const target = Math.max(view.w, view.h) / 12;
-  const step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((s) => s >= target) ?? 20000;
+  const pow = 10 ** Math.floor(Math.log10(Math.max(target, 1)));
+  const step = Math.max(10, [1, 2, 5, 10].map((k) => k * pow).find((s) => s >= target) ?? pow * 10);
   const label = mix(theme.ink, theme.background, 0.5);
   let out = `<g stroke="${theme.grid}" stroke-width="1" font-size="10" ${FONT_ATTRS} fill="${label}">`;
   for (let x = Math.ceil(view.x / step) * step; x <= view.x + view.w; x += step) {

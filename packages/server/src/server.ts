@@ -22,6 +22,8 @@ export interface ServeOptions {
 
 interface Live {
   board: Board;
+  /** Inode of the file: tells when the board was deleted and made again under the same name. */
+  ino: number;
   clients: Set<ServerResponse>;
   lastRev: number;
   idleSince: number;
@@ -32,6 +34,14 @@ const MIME: Record<string, string> = {
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8',
 };
+
+function inode(file: string): number {
+  try {
+    return fs.statSync(file).ino;
+  } catch {
+    return -1;
+  }
+}
 
 class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -90,7 +100,10 @@ export function renderOptionsFromQuery(q: URLSearchParams): RenderOptions {
   if (q.get('only')) o.only = q.get('only')!.split(',').filter(Boolean);
   if (flag('transparent')) o.background = false;
   const [x, y, w, h] = ['x', 'y', 'w', 'h'].map(numOf);
-  if (x != null && y != null && w != null && h != null && w > 0 && h > 0) o.bounds = { x, y, w, h };
+  if (x != null && y != null && w != null && h != null && w > 0 && h > 0) {
+    const lim = (v: number, max: number) => Math.min(max, Math.max(-max, v));
+    o.bounds = { x: lim(x, 1e7), y: lim(y, 1e7), w: Math.min(w, 100000), h: Math.min(h, 100000) };
+  }
   return o;
 }
 
@@ -112,14 +125,14 @@ export function createServer(opts: ServeOptions = {}): InkboardServer {
 
   function entry(id: string): Live {
     let e = live.get(id);
-    if (e && !fs.existsSync(e.board.path)) {
+    if (e && inode(e.board.path) !== e.ino) {
       drop(id);
       e = undefined;
     }
     if (!e) {
       if (!boards.exists(id)) throw new HttpError(404, `no board named "${id}"`);
       const board = boards.open(id);
-      e = { board, clients: new Set(), lastRev: board.rev, idleSince: Date.now() };
+      e = { board, ino: inode(board.path), clients: new Set(), lastRev: board.rev, idleSince: Date.now() };
       live.set(id, e);
     }
     e.idleSince = Date.now();
@@ -162,7 +175,8 @@ export function createServer(opts: ServeOptions = {}): InkboardServer {
   const timer = setInterval(() => {
     const now = Date.now();
     for (const [id, e] of live) {
-      if (!fs.existsSync(e.board.path)) {
+      if (inode(e.board.path) !== e.ino) {
+        // Gone or replaced: clients reconnect and load whatever is there now.
         drop(id);
         continue;
       }
@@ -260,6 +274,7 @@ export function createServer(opts: ServeOptions = {}): InkboardServer {
     if ((action === 'restore' || action === 'undo' || action === 'redo') && method === 'POST') {
       const body = await readJson(req);
       const by = { ...who(body), message: typeof body.message === 'string' ? body.message : '' };
+      if (action === 'restore' && !Number.isInteger(body.rev)) throw new HttpError(400, 'restore needs "rev": a revision number');
       const r = action === 'restore' ? board.restore(Number(body.rev), by) : action === 'undo' ? board.undo(by) : board.redo(by);
       pump(e);
       return json(res, 200, { rev: r.rev, head: r.head, summary: r.summary });
@@ -332,6 +347,19 @@ export function createServer(opts: ServeOptions = {}): InkboardServer {
   }
 
   const handler = (req: IncomingMessage, res: ServerResponse): void => {
+    try {
+      route(req, res);
+    } catch (err) {
+      fail(res, err);
+    }
+  };
+  const fail = (res: ServerResponse, err: unknown): void => {
+    const status = err instanceof HttpError ? err.status : err instanceof InkboardError ? (/^no (board|revision)/.test(err.message) ? 404 : 400) : err instanceof URIError ? 400 : 500;
+    if (status === 500) console.error(err);
+    if (res.headersSent) return void res.end();
+    json(res, status, { error: status === 500 ? 'internal error' : err instanceof URIError ? 'malformed URL' : (err as Error).message });
+  };
+  const route = (req: IncomingMessage, res: ServerResponse): void => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (opts.cors) {
       res.setHeader('access-control-allow-origin', opts.cors);
@@ -349,12 +377,7 @@ export function createServer(opts: ServeOptions = {}): InkboardServer {
       }
       return serveStatic(res, url.pathname);
     }
-    api(req, res, url).catch((err: unknown) => {
-      const status = err instanceof HttpError ? err.status : err instanceof InkboardError ? (/^no (board|revision)/.test(err.message) ? 404 : 400) : 500;
-      if (status === 500) console.error(err);
-      if (res.headersSent) return void res.end();
-      json(res, status, { error: status === 500 ? 'internal error' : (err as Error).message });
-    });
+    api(req, res, url).catch((err: unknown) => fail(res, err));
   };
 
   const server = http.createServer(handler);

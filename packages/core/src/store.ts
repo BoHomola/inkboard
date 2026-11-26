@@ -1,4 +1,4 @@
-import { applyOps } from './ops.js';
+import { applyOps, deepEqual } from './ops.js';
 import { emptyDoc, type Doc, type Op, type OpInput } from './types.js';
 
 export interface LocalCommit {
@@ -6,6 +6,11 @@ export interface LocalCommit {
   id: string;
   ops: Op[];
   message: string;
+}
+
+interface UndoEntry {
+  inverse: Op[];
+  forward: Op[];
 }
 
 export type StoreStatus = 'local' | 'connecting' | 'live' | 'offline';
@@ -33,8 +38,8 @@ export class BoardStore {
   private visible: Doc | null = null;
   private committed: Doc | null = null;
   private listeners = new Set<() => void>();
-  private undoStack: Op[][] = [];
-  private redoStack: Op[][] = [];
+  private undoStack: UndoEntry[] = [];
+  private redoStack: UndoEntry[] = [];
   /** Set by a transport: receives every local commit. Without it, commits apply directly. */
   transport: ((commit: LocalCommit) => void) | null = null;
   /** Revision number of the confirmed state (0 when local). */
@@ -115,12 +120,13 @@ export class BoardStore {
       return [];
     }
     const history = opts.history ?? 'normal';
+    const entry: UndoEntry = { inverse: res.inverse, forward: res.applied };
     if (history === 'normal') {
-      this.undoStack.push(res.inverse);
+      this.undoStack.push(entry);
       if (this.undoStack.length > 200) this.undoStack.shift();
       this.redoStack = [];
-    } else if (history === 'undo') this.redoStack.push(res.inverse);
-    else if (history === 'redo') this.undoStack.push(res.inverse);
+    } else if (history === 'undo') this.redoStack.push(entry);
+    else if (history === 'redo') this.undoStack.push(entry);
     const commit: LocalCommit = { id: randomId('c'), ops: res.applied, message: opts.message ?? '' };
     if (this.transport) {
       this.pending.push(commit);
@@ -142,16 +148,42 @@ export class BoardStore {
   }
   /** Undo this client's last change (other people's changes are left alone). */
   undo(): boolean {
-    const inv = this.undoStack.pop();
-    if (!inv) return false;
-    this.commit(inv, { history: 'undo' });
+    const e = this.undoStack.pop();
+    if (!e) return false;
+    this.commit(this.stillOurs(e), { history: 'undo' });
     return true;
   }
   redo(): boolean {
-    const inv = this.redoStack.pop();
-    if (!inv) return false;
-    this.commit(inv, { history: 'redo' });
+    const e = this.redoStack.pop();
+    if (!e) return false;
+    this.commit(this.stillOurs(e), { history: 'redo' });
     return true;
+  }
+  /**
+   * The inverse ops of an entry, minus the properties someone else has changed since: undo takes
+   * back what this client did, it does not overwrite other people's later work.
+   */
+  private stillOurs(e: UndoEntry): Op[] {
+    const doc = this.committedDoc;
+    const mine = new Map<string, Record<string, unknown>>();
+    for (const f of e.forward) if (f.op === 'update') mine.set(f.id, { ...mine.get(f.id), ...f.props });
+    const out: Op[] = [];
+    for (const op of e.inverse) {
+      if (op.op !== 'update') {
+        out.push(op);
+        continue;
+      }
+      const now = doc.shapes[op.id] as unknown as Record<string, unknown> | undefined;
+      const set = mine.get(op.id);
+      if (!now || !set) {
+        out.push(op);
+        continue;
+      }
+      const props: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(op.props)) if (!(k in set) || deepEqual(now[k], set[k])) props[k] = v;
+      if (Object.keys(props).length) out.push({ op: 'update', id: op.id, props });
+    }
+    return out;
   }
 
   // ── transport side ───────────────────────────────────────────────────────

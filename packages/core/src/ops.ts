@@ -431,25 +431,39 @@ function suggest(id: string, doc: Doc): string {
 
 /** The ops that turn document `a` into document `b`. */
 export function diffDocs(a: Doc, b: Doc): Op[] {
+  const geo = ['rect', 'ellipse', 'diamond'];
+  const sameKind = (x: Shape, y: Shape): boolean => x.type === y.type || (geo.includes(x.type) && geo.includes(y.type));
   const ops: Op[] = [];
-  for (const id of Object.keys(a.shapes)) if (!b.shapes[id]) ops.push({ op: 'delete', id });
-  const created = Object.values(b.shapes).filter((s) => !a.shapes[s.id]);
+  // An id that now names a different kind of shape is deleted and created anew.
+  const replaced = new Set<string>();
+  for (const [id, sa] of Object.entries(a.shapes)) {
+    const sb = b.shapes[id];
+    if (!sb) ops.push({ op: 'delete', id });
+    else if (!sameKind(sa, sb)) {
+      replaced.add(id);
+      ops.push({ op: 'delete', id });
+    }
+  }
+  const created = Object.values(b.shapes).filter((s) => !a.shapes[s.id] || replaced.has(s.id));
   created.sort((x, y) => Number(x.type === 'arrow') - Number(y.type === 'arrow') || x.z - y.z);
   for (const shape of created) ops.push({ op: 'create', shape });
   for (const [id, sb] of Object.entries(b.shapes)) {
     const sa = a.shapes[id];
-    if (!sa || sa === sb) continue;
-    if (sa.type !== sb.type && !(['rect', 'ellipse', 'diamond'].includes(sa.type) && ['rect', 'ellipse', 'diamond'].includes(sb.type))) {
-      ops.push({ op: 'delete', id }, { op: 'create', shape: sb });
-      continue;
-    }
+    if (!sa || replaced.has(id)) continue;
     const props: Record<string, unknown> = {};
-    for (const k of new Set([...Object.keys(sa), ...Object.keys(sb)]) as Set<keyof Shape>) {
-      if (!deepEqual(sa[k], sb[k])) props[k] = sb[k];
+    if (sa !== sb) {
+      for (const k of new Set([...Object.keys(sa), ...Object.keys(sb)]) as Set<keyof Shape>) {
+        if (!deepEqual(sa[k], sb[k])) props[k] = sb[k];
+      }
     }
     if (sb.type === 'text' || sb.type === 'draw') {
       delete props.w;
       delete props.h;
+    }
+    if (sb.type === 'arrow') {
+      // Deleting a shape detaches its arrows: say again where they attach.
+      if (sb.from.bind && replaced.has(sb.from.bind)) props.from = sb.from;
+      if (sb.to.bind && replaced.has(sb.to.bind)) props.to = sb.to;
     }
     if (Object.keys(props).length) ops.push({ op: 'update', id, props });
   }

@@ -128,8 +128,11 @@ export class Board {
     if (!s) this.stmts.set(sql, (s = this.db.prepare(sql)));
     return s;
   }
+  private depth = 0;
   private tx<T>(fn: () => T): T {
+    if (this.depth > 0) return fn();
     this.db.exec('BEGIN IMMEDIATE');
+    this.depth++;
     try {
       const out = fn();
       this.db.exec('COMMIT');
@@ -138,6 +141,8 @@ export class Board {
       this.db.exec('ROLLBACK');
       this.cache = null;
       throw e;
+    } finally {
+      this.depth--;
     }
   }
   private getMeta(key: string): string | null {
@@ -180,10 +185,15 @@ export class Board {
     return `${type}${n}`;
   };
 
-  /** Apply ops as one new revision. */
-  commit(ops: readonly OpInput[], opts: CommitOptions): CommitResult {
+  /**
+   * Apply ops as one new revision. Pass a function to compute the ops from the current document
+   * inside the write lock: use it whenever the ops depend on what is on the board (a relative
+   * move, a placement), so that two writers at once cannot lose each other's change.
+   */
+  commit(input: readonly OpInput[] | ((head: { rev: number; doc: Doc }) => readonly OpInput[]), opts: CommitOptions): CommitResult {
     const by = cleanAuthor(opts);
     return this.tx(() => {
+      const ops = typeof input === 'function' ? input(this.head()) : input;
       if (opts.commitId) {
         const dup = this.q('SELECT rev, ops, summary FROM revisions WHERE cid = ?').get(opts.commitId) as { rev: number; ops: string; summary: string } | undefined;
         if (dup) {
@@ -256,9 +266,10 @@ export class Board {
 
   /** Bring the board back to how it was at `rev`, as a new revision. Nothing is ever lost. */
   restore(rev: number, opts: CommitOptions): CommitResult {
-    const target = this.docAt(rev);
-    const ops = diffDocs(this.head().doc, target);
-    return this.commit(ops, { ...opts, message: opts.message || `restore rev ${rev}`, meta: { ...opts.meta, restoreOf: rev } });
+    return this.tx(() => {
+      const ops = diffDocs(this.head().doc, this.docAt(rev));
+      return this.commit(ops, { ...opts, message: opts.message || `restore rev ${rev}`, meta: { ...opts.meta, restoreOf: rev } });
+    });
   }
 
   /** The revision whose state `rev` stands for: follows undo/redo revisions back to a real one. */
@@ -274,27 +285,40 @@ export class Board {
 
   /** Step the board back one change (whoever made it). Recorded as a new revision. */
   undo(opts: Author & { message?: string }): CommitResult & { to: number } {
-    const head = this.rev;
-    const cur = this.canonical(head);
-    if (cur <= 0) throw new InkboardError('nothing to undo: the board is at its first state');
-    const target = this.canonical(cur - 1);
-    const headMeta = head > 0 ? this.revision(head).meta : undefined;
-    const redo = [...(headMeta?.undo?.redo ?? []), cur];
-    const ops = diffDocs(this.head().doc, this.docAt(target));
-    const res = this.commit(ops, { ...opts, message: opts.message || `undo rev ${cur}`, meta: { undo: { ptr: target, redo } } });
-    return { ...res, to: target };
+    return this.tx(() => {
+      const head = this.head();
+      let cur = this.canonical(head.rev);
+      const redo = [...((head.rev > 0 ? this.revision(head.rev).meta : undefined)?.undo?.redo ?? [])];
+      // Revisions that left the board looking the same (a change and its opposite) are stepped over.
+      for (;;) {
+        if (cur <= 0) throw new InkboardError('nothing to undo: the board is at its first state');
+        const target = this.canonical(cur - 1);
+        redo.push(cur);
+        const ops = diffDocs(head.doc, this.docAt(target));
+        if (ops.length) {
+          const res = this.commit(ops, { ...opts, message: opts.message || `undo rev ${cur}`, meta: { undo: { ptr: target, redo } } });
+          if (res.rev != null) return { ...res, to: target };
+        }
+        cur = target;
+      }
+    });
   }
 
   /** Step forward again after undo. Only possible until someone makes a new change. */
   redo(opts: Author & { message?: string }): CommitResult & { to: number } {
-    const head = this.rev;
-    const undo = head > 0 ? this.revision(head).meta?.undo : undefined;
-    if (!undo?.redo.length) throw new InkboardError('nothing to redo: redo only works right after undo');
-    const redo = [...undo.redo];
-    const target = redo.pop()!;
-    const ops = diffDocs(this.head().doc, this.docAt(target));
-    const res = this.commit(ops, { ...opts, message: opts.message || `redo rev ${target}`, meta: { undo: { ptr: target, redo } } });
-    return { ...res, to: target };
+    return this.tx(() => {
+      const head = this.head();
+      const undo = head.rev > 0 ? this.revision(head.rev).meta?.undo : undefined;
+      const redo = [...(undo?.redo ?? [])];
+      for (;;) {
+        const target = redo.pop();
+        if (target === undefined) throw new InkboardError('nothing to redo: redo only works right after undo');
+        const ops = diffDocs(head.doc, this.docAt(target));
+        if (!ops.length) continue;
+        const res = this.commit(ops, { ...opts, message: opts.message || `redo rev ${target}`, meta: { undo: { ptr: target, redo } } });
+        if (res.rev != null) return { ...res, to: target };
+      }
+    });
   }
 
   /** Store an image in the board file. Returns the `src` for an image shape and the pixel size. */
@@ -317,7 +341,8 @@ export class Board {
     if (src.startsWith('data:image/')) return src;
     if (!src.startsWith('asset:')) return null;
     const a = this.getAsset(src.slice(6));
-    return a ? `data:${a.mime};base64,${a.data.toString('base64')}` : null;
+    // resvg cannot decode WebP: show the placeholder (with the alt text) rather than a blank area.
+    return a && a.mime !== 'image/webp' ? `data:${a.mime};base64,${a.data.toString('base64')}` : null;
   };
 }
 

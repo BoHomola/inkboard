@@ -35,10 +35,14 @@ export function parseArgs(argv: string[]): Args {
         key = key.slice(0, eq);
       }
       key = short ? SHORT[key] ?? key : ALIAS[key] ?? key;
+      if (BOOL.has(key)) {
+        if (val === undefined || !['false', '0', 'no'].includes(String(val))) out.flags[key] = true;
+        continue;
+      }
       if (val === undefined) {
-        if (BOOL.has(key)) val = true;
-        else if (i + 1 < argv.length) val = argv[++i];
-        else throw new InkboardError(`--${key} needs a value`);
+        const next = argv[i + 1];
+        if (next === undefined || /^--[a-zA-Z]/.test(next)) throw new InkboardError(`--${key} needs a value`);
+        val = argv[++i];
       }
       out.flags[key] = val;
     } else out._.push(a);
@@ -213,7 +217,8 @@ async function run(argv: string[]): Promise<void> {
       case 'ls':
       case 'list':
       case 'describe': {
-        if (json) return out(JSON.stringify({ board: board.id, title: board.title, rev: at.rev, shapes: Object.values(at.doc.shapes) }));
+        for (const id of args._) if (!at.doc.shapes[id]) throw new InkboardError(`no shape with id "${id}". Run "inkboard ls" without ids to see all`);
+        if (json) return out(JSON.stringify({ board: board.id, title: board.title, rev: at.rev, shapes: Object.values(at.doc.shapes).filter((s) => !args._.length || args._.includes(s.id)) }));
         return out(describeDoc(at.doc, { title: board.title, rev: at.rev, only: args._.length ? args._ : undefined }));
       }
       case 'get': {
@@ -260,8 +265,10 @@ async function run(argv: string[]): Promise<void> {
         } else if (args._.length && shape.text === undefined) {
           shape.text = unescape(args._.join(' '));
         }
-        place(head.doc, shape, flags);
-        const r = board.commit([{ op: 'create', shape: shape as never }], by);
+        const r = board.commit((h) => {
+          place(h.doc, shape, flags);
+          return [{ op: 'create', shape: shape as never }];
+        }, by);
         const made = r.applied.flatMap((o) => (o.op === 'create' ? [o.shape] : []));
         return done(board, r, { ids: made.map((s) => s.id), shapes: made });
       }
@@ -274,23 +281,26 @@ async function run(argv: string[]): Promise<void> {
       }
       case 'move': {
         const ids = needIds('move <id…> --dx N --dy N   (or --x N --y N)');
-        for (const id of ids) if (!head.doc.shapes[id]) throw new InkboardError(`no shape with id "${id}". See: inkboard ls`);
-        let dx = flags.dx !== undefined ? Number(flags.dx) : 0;
-        let dy = flags.dy !== undefined ? Number(flags.dy) : 0;
-        if (flags.x !== undefined || flags.y !== undefined) {
-          const b = docBounds(head.doc, ids)!;
-          if (flags.x !== undefined) dx = Number(flags.x) - b.x;
-          if (flags.y !== undefined) dy = Number(flags.y) - b.y;
-        } else if (flags.dx === undefined && flags.dy === undefined) throw new InkboardError('move needs --dx/--dy (a distance) or --x/--y (a position)');
-        if (!Number.isFinite(dx) || !Number.isFinite(dy)) throw new InkboardError('move distances and positions must be numbers');
-        return done(board, board.commit(moveOps(head.doc, ids, dx, dy), by));
+        if (flags.dx === undefined && flags.dy === undefined && flags.x === undefined && flags.y === undefined) throw new InkboardError('move needs --dx/--dy (a distance) or --x/--y (a position)');
+        const dx0 = flags.dx !== undefined ? Number(flags.dx) : 0;
+        const dy0 = flags.dy !== undefined ? Number(flags.dy) : 0;
+        const tx = flags.x !== undefined ? Number(flags.x) : null;
+        const ty = flags.y !== undefined ? Number(flags.y) : null;
+        if (![dx0, dy0, tx ?? 0, ty ?? 0].every(Number.isFinite)) throw new InkboardError('move distances and positions must be numbers');
+        return done(board, board.commit((h) => {
+          for (const id of ids) if (!h.doc.shapes[id]) throw new InkboardError(`no shape with id "${id}". See: inkboard ls`);
+          const b = docBounds(h.doc, ids)!;
+          return moveOps(h.doc, ids, tx != null ? tx - b.x : dx0, ty != null ? ty - b.y : dy0);
+        }, by));
       }
       case 'front':
       case 'back': {
         const ids = needIds(`${cmd} <id…>`);
-        const zs = Object.values(head.doc.shapes).map((s) => s.z);
-        const edge = cmd === 'front' ? Math.max(0, ...zs) : Math.min(0, ...zs);
-        return done(board, board.commit(ids.map((id, i) => ({ op: 'update', id, props: { z: cmd === 'front' ? edge + 1 + i : edge - ids.length + i } })), by));
+        return done(board, board.commit((h) => {
+          const zs = Object.values(h.doc.shapes).map((s) => s.z);
+          const edge = cmd === 'front' ? Math.max(0, ...zs) : Math.min(0, ...zs);
+          return ids.map((id, i) => ({ op: 'update' as const, id, props: { z: cmd === 'front' ? edge + 1 + i : edge - ids.length + i } }));
+        }, by));
       }
       case 'rm':
       case 'delete': {
@@ -298,7 +308,7 @@ async function run(argv: string[]): Promise<void> {
         return done(board, board.commit(ids.map((id) => ({ op: 'delete', id })), by));
       }
       case 'clear':
-        return done(board, board.commit(Object.keys(head.doc.shapes).map((id) => ({ op: 'delete', id })), { ...by, message: by.message || 'clear board' }));
+        return done(board, board.commit((h) => Object.keys(h.doc.shapes).map((id) => ({ op: 'delete' as const, id })), { ...by, message: by.message || 'clear board' }));
       case 'batch': {
         const src = args._[0] && args._[0] !== '-' ? fs.readFileSync(args._[0], 'utf8') : await readStdin();
         let data: unknown;
@@ -307,7 +317,7 @@ async function run(argv: string[]): Promise<void> {
         } catch (e) {
           throw new InkboardError(`batch input is not valid JSON: ${(e as Error).message}. See: inkboard help ops`);
         }
-        const ops = Array.isArray(data) ? data : (data as { ops?: unknown }).ops;
+        const ops = Array.isArray(data) ? data : (data as { ops?: unknown } | null)?.ops;
         if (!Array.isArray(ops)) throw new InkboardError('batch input must be a JSON list of ops, or {"ops": [...], "message": "…"}. See: inkboard help ops');
         const message = by.message || (!Array.isArray(data) && typeof (data as { message?: unknown }).message === 'string' ? (data as { message: string }).message : '');
         const r = board.commit(ops as OpInput[], { ...by, message });
