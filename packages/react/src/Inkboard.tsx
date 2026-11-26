@@ -1,5 +1,5 @@
 import {
-  BoardStore, FONT_FAMILY, arrowLabelBox, FONT_PX, SHAPE_PROPS, THEMES, applyOps, boundShape, boxCenter, connectBoard, docBounds, hitTest, labelWidth, layoutText,
+  BoardStore, FONT_FAMILY, arrowLabelBox, inkPath, inkWidth, FONT_PX, SHAPE_PROPS, THEMES, applyOps, boundShape, boxCenter, connectBoard, docBounds, hitTest, labelWidth, layoutText,
   moveOps, noteColor, r2, randomId, resolveArrow, shapeBox, shapeSvg, shapesInBox, sortedShapes, strokeColor, strokePath, textOn, STROKE_WIDTH,
   type ArrowEnd, type ArrowShape, type BoardConnection, type Box, type BoxShape, type Doc, type OpInput, type Point, type Shape, type ShapeInput, type ThemeName,
 } from '@inkboard/core';
@@ -65,7 +65,7 @@ type Gesture =
   | { kind: 'bend'; id: string; start: Point; moved: boolean }
   | { kind: 'create'; type: 'rect' | 'ellipse' | 'diamond' | 'note'; start: Point; id: string; shape: ShapeInput | null }
   | { kind: 'arrow'; from: ArrowEnd; id: string; line: boolean; shape: ShapeInput | null }
-  | { kind: 'pen'; points: number[] }
+  | { kind: 'pen'; points: number[]; pressure: number[]; t: number }
   | { kind: 'erase'; ids: Set<string> };
 
 interface Editing {
@@ -79,6 +79,7 @@ interface Editing {
 interface Overlay {
   marquee?: Box;
   pen?: number[];
+  penPressure?: number[];
   erasing?: string[];
   bindTarget?: string;
 }
@@ -580,8 +581,8 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
       gesture.current = { kind: 'arrow', id, line: t === 'line', from: target ? { x: r2(p.x), y: r2(p.y), bind: target.id } : { x: r2(p.x), y: r2(p.y) }, shape: null };
       setOverlay({ bindTarget: target?.id });
     } else if (t === 'pen') {
-      gesture.current = { kind: 'pen', points: [p.x, p.y] };
-      setOverlay({ pen: [p.x, p.y] });
+      gesture.current = { kind: 'pen', points: [p.x, p.y], pressure: [e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.75], t: e.timeStamp };
+      setOverlay({ pen: [p.x, p.y], penPressure: [gesture.current.pressure[0]] });
     } else if (t === 'eraser') {
       const hit = hitTest(d, p, tol);
       const set = new Set<string>(hit ? [hit.id] : []);
@@ -746,14 +747,26 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     if (g.kind === 'pen') {
       const n = g.points.length;
       if (Math.hypot(p.x - g.points[n - 2], p.y - g.points[n - 1]) * z < 1.5) return;
-      const ev = (e.nativeEvent as PointerEvent).getCoalescedEvents?.() ?? [];
-      if (ev.length > 1) {
-        for (const c of ev) {
-          const q = toBoard(localPoint(c));
-          g.points.push(q.x, q.y);
+      // Thickness follows the hand: slow strokes press harder, quick ones run thin (a real pen reports its own pressure).
+      const add = (q: { x: number; y: number }, c: PointerEvent): void => {
+        const k = g.points.length;
+        const dist = Math.hypot(q.x - g.points[k - 2], q.y - g.points[k - 1]) * z;
+        if (dist < 0.5) return;
+        const prev = g.pressure[g.pressure.length - 1];
+        let target: number;
+        if (c.pointerType === 'pen' && c.pressure > 0) target = c.pressure;
+        else {
+          const speed = dist / Math.max(1, c.timeStamp - g.t);
+          target = Math.max(0.08, Math.min(1, 1.1 - speed * 0.5));
         }
-      } else g.points.push(p.x, p.y);
-      setOverlay({ pen: g.points.slice() });
+        g.t = c.timeStamp;
+        g.points.push(q.x, q.y);
+        g.pressure.push(Math.round((prev + (target - prev) * 0.3) * 100) / 100);
+      };
+      const ev = (e.nativeEvent as PointerEvent).getCoalescedEvents?.() ?? [];
+      if (ev.length > 1) for (const c of ev) add(toBoard(localPoint(c)), c);
+      else add(p, e.nativeEvent as PointerEvent);
+      setOverlay({ pen: g.points.slice(), penPressure: g.pressure.slice() });
       return;
     }
     if (g.kind === 'erase') {
@@ -848,9 +861,14 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
           x0 = Math.min(x0, pts[i]);
           y0 = Math.min(y0, pts[i + 1]);
         }
-        let rel = simplify(pts.map((v, i) => v - (i % 2 ? y0 : x0)), 0.6 / z);
-        for (let eps = 1.2 / z; rel.length > 4000; eps *= 1.6) rel = simplify(rel, eps);
-        st.commit([{ op: 'create', shape: { type: 'draw', x: r2(x0), y: r2(y0), points: rel, ...styleFor('draw') } }]);
+        let pressure: number[] = [];
+        let rel = simplify(pts.map((v, i) => v - (i % 2 ? y0 : x0)), 0.6 / z, g.pressure, pressure);
+        for (let eps = 1.2 / z; rel.length > 4000; eps *= 1.6) {
+          const thinned: number[] = [];
+          rel = simplify(rel, eps, pressure, thinned);
+          pressure = thinned;
+        }
+        st.commit([{ op: 'create', shape: { type: 'draw', x: r2(x0), y: r2(y0), points: rel, pressure, ...styleFor('draw') } }]);
         break;
       }
       case 'erase':
@@ -1175,7 +1193,7 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
   }
 
   const cursor = spaceDown || tool === 'hand' || (readOnly && tool !== 'select') ? 'grab' : tool === 'select' ? 'default' : tool === 'text' ? 'text' : 'crosshair';
-  const penStyle = overlay.pen ? { stroke: strokeColor(styles.color, pal), width: STROKE_WIDTH[styles.size] * 1.25 } : null;
+  const penStyle = overlay.pen ? { stroke: strokeColor(styles.color, pal), width: inkWidth(styles.size) } : null;
   const selectedTypes = sel.map((id) => doc.shapes[id].type);
   const styleTypes: Shape['type'][] = selectedTypes.length
     ? selectedTypes
@@ -1252,9 +1270,7 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
             return <ShapeView key={s.id} shape={s} doc={doc} theme={theme} resolveAsset={resolveAsset} faded={!!erasing?.has(s.id)} dep={dep} />;
           })}
           {overlay.pen && penStyle && (
-            overlay.pen.length <= 2
-              ? <circle cx={overlay.pen[0]} cy={overlay.pen[1]} r={penStyle.width * 0.7} fill={penStyle.stroke} />
-              : <path d={strokePath(overlay.pen)} fill="none" stroke={penStyle.stroke} strokeWidth={penStyle.width} strokeLinecap="round" strokeLinejoin="round" />
+            <path d={inkPath(overlay.pen, overlay.penPressure, penStyle.width)} fill={penStyle.stroke} stroke={penStyle.stroke} strokeWidth={penStyle.width * 0.18} strokeLinejoin="round" />
           )}
         </g>
         <g className="ikb-overlay">{overlayEls}</g>

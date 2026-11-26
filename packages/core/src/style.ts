@@ -53,12 +53,13 @@ export const THEMES: Record<ThemeName, Theme> = {
   },
 };
 
-export const STROKE_WIDTH: Record<Size, number> = { s: 1.5, m: 2.5, l: 4.5, xl: 8 };
-export const FONT_PX: Record<Size, number> = { s: 15, m: 20, l: 28, xl: 44 };
+export const STROKE_WIDTH: Record<Size, number> = { s: 2, m: 3.5, l: 5.5, xl: 9 };
+export const FONT_PX: Record<Size, number> = { s: 14, m: 19, l: 27, xl: 42 };
 export const LINE_HEIGHT = 1.3;
 /** Name of the bundled handwriting font. */
-export const FONT_NAME = 'Kalam';
-export const FONT_FAMILY = `${FONT_NAME}, "Comic Sans MS", "Segoe Print", cursive, sans-serif`;
+export const FONT_NAME = 'Shantell Sans';
+export const FONT_FAMILY = `"${FONT_NAME}", "Comic Sans MS", "Segoe Print", cursive, sans-serif`;
+/** Nominal: the bundled face is a single, fairly bold instance. */
 export const FONT_WEIGHT = 400;
 
 const HEX = /^#[0-9a-fA-F]{6}$/;

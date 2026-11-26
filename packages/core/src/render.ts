@@ -198,58 +198,91 @@ export function strokePath(points: number[], ox = 0, oy = 0): string {
   return d + `L${n(px(count - 1))} ${n(py(count - 1))}`;
 }
 
-/** A pen stroke as a filled outline that thins towards both ends, like ink from a marker. */
-function inkOutline(points: number[], ox: number, oy: number, width: number): string {
-  // Sample the smoothed curve (same midpoint smoothing as strokePath).
+/** Pressure per point when none was recorded: closer points (slower hand) press harder. */
+function estimatePressure(points: number[]): number[] {
   const count = points.length / 2;
+  const gaps: number[] = [];
+  for (let i = 1; i < count; i++) gaps.push(Math.hypot(points[i * 2] - points[i * 2 - 2], points[i * 2 + 1] - points[i * 2 - 1]));
+  const sorted = [...gaps].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)] || 1;
+  const out: number[] = [];
+  let p = 0.6;
+  for (let i = 0; i < count; i++) {
+    const gap = gaps[Math.min(i, gaps.length - 1)] ?? median;
+    const target = Math.max(0.3, Math.min(0.85, 0.6 - 0.25 * (gap / median - 1)));
+    p += (target - p) * 0.5;
+    out.push(p);
+  }
+  return out;
+}
+
+/**
+ * The outline of a pen stroke as SVG path data: a filled shape whose thickness follows the pressure
+ * along the line, with round ends. `width` is the thickness at medium pressure.
+ */
+export function inkPath(points: number[], pressure: number[] | undefined, width: number, ox = 0, oy = 0): string {
+  const count = points.length / 2;
+  const pr = pressure && pressure.length === count ? pressure : estimatePressure(points);
+  const radius = (p: number): number => (width / 2) * (0.42 + 1.05 * p);
   const P = (i: number): Point => ({ x: ox + points[i * 2], y: oy + points[i * 2 + 1] });
-  const pts: Point[] = [P(0)];
-  if (count === 2) pts.push(P(1));
+  if (count === 1) {
+    const c = P(0);
+    const r = radius(pr[0]);
+    return `M${n(c.x - r)} ${n(c.y)}A${n(r)} ${n(r)} 0 1 0 ${n(c.x + r)} ${n(c.y)}A${n(r)} ${n(r)} 0 1 0 ${n(c.x - r)} ${n(c.y)}Z`;
+  }
+  // Sample the smoothed centre line (through the midpoints), carrying the radius along.
+  const pts: (Point & { r: number })[] = [{ ...P(0), r: radius(pr[0]) }];
+  if (count === 2) pts.push({ ...P(1), r: radius(pr[1]) });
   else {
     let from = P(0);
+    let rFrom = radius(pr[0]);
     for (let i = 1; i < count - 1; i++) {
       const c = P(i);
       const nx = P(i + 1);
       const to = { x: (c.x + nx.x) / 2, y: (c.y + nx.y) / 2 };
-      const steps = Math.max(1, Math.min(6, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 6)));
+      const rTo = (radius(pr[i]) + radius(pr[i + 1])) / 2;
+      const steps = Math.max(1, Math.min(8, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 4)));
       for (let k = 1; k <= steps; k++) {
         const t = k / steps;
         const u = 1 - t;
-        pts.push({ x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y });
+        pts.push({ x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y, r: rFrom + (rTo - rFrom) * t });
       }
       from = to;
+      rFrom = rTo;
     }
-    pts.push(P(count - 1));
+    pts.push({ ...P(count - 1), r: radius(pr[count - 1]) });
   }
-  const dist: number[] = [0];
-  for (let i = 1; i < pts.length; i++) dist.push(dist[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-  const total = dist[dist.length - 1] || 1;
-  const taper = Math.min(total * 0.4, width * 7);
+  // Even the radius out a little so the edge has no steps.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 1; i < pts.length - 1; i++) pts[i].r = (pts[i - 1].r + pts[i].r * 2 + pts[i + 1].r) / 4;
+  }
   const left: string[] = [];
   const right: string[] = [];
   for (let i = 0; i < pts.length; i++) {
     const a = pts[Math.max(0, i - 1)];
     const b = pts[Math.min(pts.length - 1, i + 1)];
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const edge = Math.min(dist[i], total - dist[i]) / (taper || 1);
-    const k = 0.42 + 0.58 * Math.sin((Math.min(1, edge) * Math.PI) / 2);
-    const hx = (-(b.y - a.y) / l) * (width / 2) * k;
-    const hy = ((b.x - a.x) / l) * (width / 2) * k;
+    const hx = (-(b.y - a.y) / l) * pts[i].r;
+    const hy = ((b.x - a.x) / l) * pts[i].r;
     left.push(`${n(pts[i].x + hx)} ${n(pts[i].y + hy)}`);
     right.push(`${n(pts[i].x - hx)} ${n(pts[i].y - hy)}`);
   }
-  return `M${left.join('L')}L${right.reverse().join('L')}Z`;
+  const r0 = n(pts[0].r);
+  const r1 = n(pts[pts.length - 1].r);
+  right.reverse();
+  // Up one side, a half circle around the end, back the other side, a half circle around the start.
+  return `M${left.join('L')}A${r1} ${r1} 0 0 0 ${right[0]}L${right.slice(1).join('L')}A${r0} ${r0} 0 0 0 ${left[0]}Z`;
 }
 
 function draw(s: DrawShape, ctx: ShapeRenderContext): string {
   const color = strokeColor(s.color, ctx.theme);
-  const sw = STROKE_WIDTH[s.size] * 1.45;
-  if (s.points.length <= 2 || (s.w === 0 && s.h === 0)) {
-    return `<circle cx="${n(s.x + s.points[0])}" cy="${n(s.y + s.points[1])}" r="${n(sw * 0.7)}" fill="${color}"/>`;
-  }
-  // The thin stroke rounds the outline's corners and ends.
-  return `<path d="${inkOutline(s.points, s.x, s.y, sw)}" fill="${color}" stroke="${color}" stroke-width="${n(sw * 0.4)}" stroke-linejoin="round"/>`;
+  const width = STROKE_WIDTH[s.size] * 1.9;
+  // The thin stroke rounds off the corners of the outline at sharp turns.
+  return `<path d="${inkPath(s.points, s.pressure, width, s.x, s.y)}" fill="${color}" stroke="${color}" stroke-width="${n(width * 0.18)}" stroke-linejoin="round"/>`;
 }
+
+/** Thickness of a pen stroke at medium pressure, for a stroke size. */
+export const inkWidth = (size: DrawShape['size']): number => STROKE_WIDTH[size] * 1.9;
 
 function image(s: ImageShape, ctx: ShapeRenderContext): string {
   const href = ctx.resolveAsset ? ctx.resolveAsset(s.src) : /^(data:image\/|https?:\/\/)/.test(s.src) ? s.src : null;

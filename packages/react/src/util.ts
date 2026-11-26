@@ -1,9 +1,12 @@
 import { FONT_FAMILY, FONT_NAME, FONT_WEIGHT, renderSvg, type Doc, type RenderOptions, type ThemeName } from '@inkboard/core';
 
-/** Ramer–Douglas–Peucker on a flat x,y list. */
-export function simplify(points: number[], epsilon: number): number[] {
+/** Ramer–Douglas–Peucker on a flat x,y list. `extra` (one value per point) is thinned alongside into `extraOut`. */
+export function simplify(points: number[], epsilon: number, extra?: number[], extraOut?: number[]): number[] {
   const n = points.length / 2;
-  if (n <= 2) return points;
+  if (n <= 2) {
+    if (extra && extraOut) extraOut.push(...extra);
+    return points;
+  }
   const keep = new Uint8Array(n);
   keep[0] = keep[n - 1] = 1;
   const stack: [number, number][] = [[0, n - 1]];
@@ -24,7 +27,11 @@ export function simplify(points: number[], epsilon: number): number[] {
     }
   }
   const out: number[] = [];
-  for (let i = 0; i < n; i++) if (keep[i]) out.push(points[i * 2], points[i * 2 + 1]);
+  for (let i = 0; i < n; i++) {
+    if (!keep[i]) continue;
+    out.push(points[i * 2], points[i * 2 + 1]);
+    extraOut?.push(extra![i]);
+  }
   return out;
 }
 

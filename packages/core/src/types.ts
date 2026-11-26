@@ -112,6 +112,12 @@ export interface DrawShape extends Base {
   h: number;
   /** Flat list x0,y0,x1,y1,… relative to x,y. */
   points: number[];
+  /**
+   * Optional pen pressure per point, 0…1 (as many values as points): the line is thicker where it is
+   * higher. The browser records it from writing speed (or a real pen). Without it the renderer
+   * estimates it from how far apart the points are.
+   */
+  pressure?: number[];
   size: Size;
 }
 

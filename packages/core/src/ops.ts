@@ -29,7 +29,7 @@ export const SHAPE_PROPS: Record<ShapeType, readonly string[]> = {
   text: ['x', 'y', 'text', 'color', 'fontSize', 'align', 'wrap'],
   note: ['x', 'y', 'w', 'h', 'text', 'color', 'fontSize', 'align'],
   arrow: ['from', 'to', 'bend', 'color', 'size', 'dash', 'startHead', 'endHead', 'text', 'fontSize'],
-  draw: ['x', 'y', 'points', 'color', 'size'],
+  draw: ['x', 'y', 'points', 'pressure', 'color', 'size'],
   image: ['x', 'y', 'w', 'h', 'src', 'alt'],
 };
 
@@ -131,6 +131,11 @@ function prop(type: ShapeType, key: string, v: unknown): unknown {
       return end(v, key);
     case 'points':
       return points(v);
+    case 'pressure': {
+      if (v == null) return undefined;
+      if (!Array.isArray(v) || v.length > MAX_POINTS / 2) return fail('pressure must be a list of numbers 0…1, one per point');
+      return v.map((p, i) => Math.round(num(p, `pressure[${i}]`, 0, 1) * 100) / 100);
+    }
     case 'src':
       return src(v);
   }
@@ -172,9 +177,13 @@ export function normalizeShape<S extends Shape>(shape: S): S {
     }
     const w = r2(x1 - x0);
     const h = r2(y1 - y0);
-    if (x0 === 0 && y0 === 0 && s.w === w && s.h === h) return shape;
+    const badPressure = s.pressure !== undefined && s.pressure.length !== s.points.length / 2;
+    if (x0 === 0 && y0 === 0 && s.w === w && s.h === h && !badPressure) return shape;
     const pts = s.points.map((v, i) => Math.round((v - (i % 2 ? y0 : x0)) * 10) / 10);
-    return { ...s, x: r2(s.x + x0), y: r2(s.y + y0), w, h, points: pts } as S;
+    const out = { ...s, x: r2(s.x + x0), y: r2(s.y + y0), w, h, points: pts };
+    // Pressure that no longer matches the points (they were replaced) is dropped.
+    if (badPressure) delete out.pressure;
+    return out as S;
   }
   return shape;
 }
@@ -218,6 +227,7 @@ function buildShape(input: ShapeInput, doc: Doc, id: string, z: number): Shape {
     if (v === undefined) continue;
     if ((type === 'text' || type === 'draw') && (k === 'w' || k === 'h')) continue;
     merged[k] = prop(type, k, v);
+    if (merged[k] === undefined) delete merged[k];
   }
   if (type === 'arrow') {
     if (merged.from == null || merged.to == null) fail('an arrow needs "from" and "to": each a shape id or a point {x, y}');
@@ -334,15 +344,17 @@ export function applyOps(doc: Doc, ops: readonly OpInput[], opts: ApplyOptions =
           continue;
         }
         next[k] = prop(type, k, v);
+        if (next[k] === undefined) delete next[k];
       }
       if (zIn !== undefined) next.z = num(zIn, 'z');
       const shape = normalizeShape(next as unknown as Shape);
       const changed: Record<string, unknown> = {};
       const before: Record<string, unknown> = {};
-      for (const k of Object.keys(shape) as (keyof Shape)[]) {
+      for (const k of new Set([...Object.keys(shape), ...Object.keys(old)]) as Set<keyof Shape>) {
         if (!deepEqual(shape[k], old[k])) {
-          changed[k] = shape[k];
-          before[k] = old[k];
+          // null stands for "not set" (only optional properties can be absent).
+          changed[k] = shape[k] ?? null;
+          before[k] = old[k] ?? null;
         }
       }
       if (type === 'text' || type === 'draw') {
@@ -453,7 +465,7 @@ export function diffDocs(a: Doc, b: Doc): Op[] {
     const props: Record<string, unknown> = {};
     if (sa !== sb) {
       for (const k of new Set([...Object.keys(sa), ...Object.keys(sb)]) as Set<keyof Shape>) {
-        if (!deepEqual(sa[k], sb[k])) props[k] = sb[k];
+        if (!deepEqual(sa[k], sb[k])) props[k] = sb[k] ?? null;
       }
     }
     if (sb.type === 'text' || sb.type === 'draw') {
