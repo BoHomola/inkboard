@@ -8,7 +8,7 @@
   "scripts": {
     "build": "npm run build -w @inkboard/core && npm run build -w @inkboard/react && npm run build -w @inkboard/web && npm run build -w inkboard",
     "test": "vitest run",
-    "typecheck": "tsc -b packages/core packages/react packages/server apps/web",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/react --noEmit && tsc -p packages/server --noEmit && tsc -p apps/web --noEmit",
     "fonts": "node scripts/build-fonts.mjs",
     "serve": "node packages/server/dist/cli.js serve"
   },
