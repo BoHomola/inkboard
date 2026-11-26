@@ -2,12 +2,17 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
+import type { DatabaseSync as Database, StatementSync } from 'node:sqlite';
 import {
   InkboardError, applyOps, defaultNextId, diffDocs, emptyDoc, summarizeOps,
   type AuthorKind, type Doc, type Op, type OpInput, type Revision, type ShapeType,
 } from '@inkboard/core';
 import { probeImage } from './images.js';
+
+// Loaded through require: bundlers and test runners strip the "node:" prefix from imports, and
+// this module only exists with it.
+const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 
 const SNAPSHOT_EVERY = 25;
 const MAX_ASSET_BYTES = 20 * 1024 * 1024;
@@ -66,11 +71,11 @@ const cleanAuthor = (a: Author): Author => ({
 export class Board {
   readonly id: string;
   readonly path: string;
-  private db: DatabaseSync;
+  private db: Database;
   private stmts = new Map<string, StatementSync>();
   private cache: { rev: number; doc: Doc } | null = null;
 
-  private constructor(file: string, db: DatabaseSync) {
+  private constructor(file: string, db: Database) {
     this.path = file;
     this.id = path.basename(file, BOARD_EXT);
     this.db = db;
