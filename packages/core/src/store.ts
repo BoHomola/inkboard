@@ -9,6 +9,8 @@ export interface LocalCommit {
 }
 
 interface UndoEntry {
+  /** Id of the commit this entry undoes. */
+  id: string;
   inverse: Op[];
   forward: Op[];
 }
@@ -120,14 +122,14 @@ export class BoardStore {
       return [];
     }
     const history = opts.history ?? 'normal';
-    const entry: UndoEntry = { inverse: res.inverse, forward: res.applied };
+    const commit: LocalCommit = { id: randomId('c'), ops: res.applied, message: opts.message ?? '' };
+    const entry: UndoEntry = { id: commit.id, inverse: res.inverse, forward: res.applied };
     if (history === 'normal') {
       this.undoStack.push(entry);
       if (this.undoStack.length > 200) this.undoStack.shift();
       this.redoStack = [];
     } else if (history === 'undo') this.redoStack.push(entry);
     else if (history === 'redo') this.undoStack.push(entry);
-    const commit: LocalCommit = { id: randomId('c'), ops: res.applied, message: opts.message ?? '' };
     if (this.transport) {
       this.pending.push(commit);
       this.changed();
@@ -199,7 +201,16 @@ export class BoardStore {
   /** A commit confirmed by the server, ours (matched by commit id) or someone else's. */
   receive(rev: number, ops: readonly Op[], commitId?: string | null): void {
     if (rev <= this.rev) return;
-    this.base = applyOps(this.base, ops, { lenient: true }).doc;
+    const res = applyOps(this.base, ops, { lenient: true });
+    if (commitId) {
+      // Our own commit, now in its final place in the order: what it really replaced is what undo must bring back.
+      const entry = this.undoStack.find((e) => e.id === commitId) ?? this.redoStack.find((e) => e.id === commitId);
+      if (entry && res.applied.length) {
+        entry.inverse = res.inverse;
+        entry.forward = res.applied;
+      }
+    }
+    this.base = res.doc;
     this.rev = rev;
     if (commitId) this.pending = this.pending.filter((p) => p.id !== commitId);
     this.pending = this.pending.filter((p) => p.ackRev == null || p.ackRev > rev);

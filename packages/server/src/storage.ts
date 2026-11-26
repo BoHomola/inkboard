@@ -193,7 +193,6 @@ export class Board {
   commit(input: readonly OpInput[] | ((head: { rev: number; doc: Doc }) => readonly OpInput[]), opts: CommitOptions): CommitResult {
     const by = cleanAuthor(opts);
     return this.tx(() => {
-      const ops = typeof input === 'function' ? input(this.head()) : input;
       if (opts.commitId) {
         const dup = this.q('SELECT rev, ops, summary FROM revisions WHERE cid = ?').get(opts.commitId) as { rev: number; ops: string; summary: string } | undefined;
         if (dup) {
@@ -202,6 +201,7 @@ export class Board {
         }
       }
       const head = this.head();
+      const ops = typeof input === 'function' ? input(head) : input;
       const res = applyOps(head.doc, ops, { lenient: opts.lenient, nextId: this.nextId });
       if (!res.applied.length) return { rev: null, head: head.rev, applied: [], summary: 'no change', doc: head.doc };
       // Remember explicit ids like "rect7" so generated ids never collide with them later.
@@ -341,8 +341,7 @@ export class Board {
     if (src.startsWith('data:image/')) return src;
     if (!src.startsWith('asset:')) return null;
     const a = this.getAsset(src.slice(6));
-    // resvg cannot decode WebP: show the placeholder (with the alt text) rather than a blank area.
-    return a && a.mime !== 'image/webp' ? `data:${a.mime};base64,${a.data.toString('base64')}` : null;
+    return a ? `data:${a.mime};base64,${a.data.toString('base64')}` : null;
   };
 }
 

@@ -37,11 +37,12 @@ export function parseArgs(argv: string[]): Args {
       key = short ? SHORT[key] ?? key : ALIAS[key] ?? key;
       if (BOOL.has(key)) {
         if (val === undefined || !['false', '0', 'no'].includes(String(val))) out.flags[key] = true;
+        else delete out.flags[key];
         continue;
       }
       if (val === undefined) {
         const next = argv[i + 1];
-        if (next === undefined || /^--[a-zA-Z]/.test(next)) throw new InkboardError(`--${key} needs a value`);
+        if (next === undefined || /^--[a-zA-Z]/.test(next) || /^-[a-zA-Z]$/.test(next)) throw new InkboardError(`--${key} needs a value`);
         val = argv[++i];
       }
       out.flags[key] = val;

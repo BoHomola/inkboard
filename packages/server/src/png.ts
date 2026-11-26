@@ -26,6 +26,16 @@ export interface PngResult {
 
 /** Render a document to PNG without a browser (resvg + the bundled font). */
 export function renderPng(doc: Doc, opts: RenderOptions = {}): PngResult {
+  // resvg cannot decode WebP or fetch remote URLs: those show the placeholder (with the alt text)
+  // instead of a blank area.
+  const given = opts.resolveAsset;
+  opts = {
+    ...opts,
+    resolveAsset: (src) => {
+      const r = given ? given(src) : src;
+      return r && r.startsWith('data:image/') && !r.startsWith('data:image/webp') ? r : null;
+    },
+  };
   let scale = opts.scale ?? 1;
   const probe = renderSvg(doc, { ...opts, scale: 1 });
   const side = Math.max(probe.width, probe.height);
