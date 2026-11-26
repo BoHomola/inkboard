@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "rootDir": "..", "noEmit": true, "paths": { "@inkboard/core": ["../core/src/index.ts"] } }, "include": ["src"] }
