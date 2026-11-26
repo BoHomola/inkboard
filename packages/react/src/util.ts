@@ -1,4 +1,4 @@
-import { FONT_FAMILY, renderSvg, type Doc, type RenderOptions, type ThemeName } from '@inkboard/core';
+import { FONT_FAMILY, FONT_NAME, FONT_WEIGHT, renderSvg, type Doc, type RenderOptions, type ThemeName } from '@inkboard/core';
 
 /** Ramer–Douglas–Peucker on a flat x,y list. */
 export function simplify(points: number[], epsilon: number): number[] {
@@ -74,7 +74,7 @@ function fontFaceCss(): string {
         continue;
       }
       for (const rule of Array.from(rules)) {
-        if (rule.type === CSSRule.FONT_FACE_RULE && /Inter/.test(rule.cssText) && rule.cssText.includes('data:')) css += rule.cssText;
+        if (rule.type === CSSRule.FONT_FACE_RULE && rule.cssText.includes(FONT_NAME) && rule.cssText.includes('data:')) css += rule.cssText;
       }
     }
   } catch { /* no access to style sheets */ }
@@ -120,7 +120,7 @@ export async function exportPngBlob(doc: Doc, opts: ExportOptions & { scale?: nu
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d')!;
-  ctx.font = `500 16px ${FONT_FAMILY}`;
+  ctx.font = `${FONT_WEIGHT} 16px ${FONT_FAMILY}`;
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('PNG export failed'))), 'image/png'));
 }

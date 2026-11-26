@@ -132,7 +132,7 @@ describeDoc(doc);        // the text an agent reads
   `image`), plain JSON. **Ops**: `create`, `update`, `delete`. `applyOps` validates, fills defaults,
   and returns the new document plus the inverse ops.
 - **One renderer**: `shapeSvg` in core produces the SVG for a shape. The browser canvas, SVG/PNG
-  export and the server's headless PNG (resvg, bundled Inter font) all use it, and text is measured
+  export and the server's headless PNG (resvg, bundled Kalam font) all use it, and text is measured
   from the font's own metrics, so an agent's screenshot shows what a person sees.
 - **Board file** (`<name>.inkboard`, SQLite): `head` (current document), `revisions` (author, kind
   human/agent, time, message, generated summary, ops, inverse ops), `snapshots` (every 25
@@ -158,4 +158,4 @@ authentication in the server. Emoji and WebP images render in the browser but no
 PNGs (images show a labelled placeholder there). Changes made while offline are kept only until the
 page is reloaded.
 
-MIT. The bundled Inter font is under the SIL Open Font License.
+MIT. The bundled Kalam font is under the SIL Open Font License.

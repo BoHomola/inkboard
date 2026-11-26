@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
-import { renderSvg, type Doc, type RenderOptions } from '@inkboard/core';
+import { FONT_NAME, renderSvg, type Doc, type RenderOptions } from '@inkboard/core';
 
 let fontFiles: string[] | null = null;
 function fonts(): string[] {
@@ -42,7 +42,7 @@ export function renderPng(doc: Doc, opts: RenderOptions = {}): PngResult {
   if (side * scale > MAX_SIDE) scale = MAX_SIDE / side;
   const r = scale === 1 ? probe : renderSvg(doc, { ...opts, scale });
   const resvg = new Resvg(r.svg, {
-    font: { fontFiles: fonts(), loadSystemFonts: true, defaultFontFamily: 'Inter' },
+    font: { fontFiles: fonts(), loadSystemFonts: true, defaultFontFamily: FONT_NAME },
     fitTo: { mode: 'width', value: r.width },
   });
   const img = resvg.render();

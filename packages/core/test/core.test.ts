@@ -18,7 +18,7 @@ describe('applyOps', () => {
     expect(Object.keys(doc.shapes)).toEqual(['rect1', 'ellipse1', 'arrow1', 'note1', 'text1', 'draw1']);
     const t = doc.shapes.text1 as { w: number; h: number };
     expect(t.w).toBeGreaterThan(30);
-    expect(t.h).toBeCloseTo(2 * 18 * 1.3, 1);
+    expect(t.h).toBeCloseTo(2 * 20 * 1.3, 1);
     const d = doc.shapes.draw1 as { x: number; y: number; w: number; h: number; points: number[] };
     expect([d.x, d.y, d.w, d.h]).toEqual([10, 10, 80, 30]);
     expect(d.points.slice(0, 2)).toEqual([0, 0]);

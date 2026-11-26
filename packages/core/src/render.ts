@@ -16,6 +16,47 @@ const n = (v: number): string => (Math.round(v * 100) / 100).toString();
 
 const FONT_ATTRS = `font-family="${esc(FONT_FAMILY)}" font-weight="${FONT_WEIGHT}" style="font-kerning:none;white-space:pre"`;
 
+/** A small deterministic random generator: the same shape always wobbles the same way, everywhere. */
+function seeded(key: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A hand-drawn edge from the current point to `b`: a curve that bows a little off the straight line. */
+function wobble(a: Point, b: Point, rnd: () => number, strength = 1): string {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const amp = Math.min(3.2, 0.6 + len * 0.012) * strength;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const o1 = (rnd() - 0.5) * 2 * amp;
+  const o2 = (rnd() - 0.5) * 2 * amp;
+  return `C${n(a.x + dx * 0.33 + nx * o1)} ${n(a.y + dy * 0.33 + ny * o1)} ${n(a.x + dx * 0.67 + nx * o2)} ${n(a.y + dy * 0.67 + ny * o2)} ${n(b.x)} ${n(b.y)}`;
+}
+
+/** A closed, smooth, slightly irregular loop through points (Catmull-Rom as cubic curves). */
+function closedLoop(pts: Point[]): string {
+  const k = pts.length;
+  let d = `M${n(pts[0].x)} ${n(pts[0].y)}`;
+  for (let i = 0; i < k; i++) {
+    const p0 = pts[(i - 1 + k) % k];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % k];
+    const p3 = pts[(i + 2) % k];
+    d += `C${n(p1.x + (p2.x - p0.x) / 6)} ${n(p1.y + (p2.y - p0.y) / 6)} ${n(p2.x - (p3.x - p1.x) / 6)} ${n(p2.y - (p3.y - p1.y) / 6)} ${n(p2.x)} ${n(p2.y)}`;
+  }
+  return d + 'Z';
+}
+
 function textLines(lines: string[], x: number, top: number, baseline: number, lineHeight: number, fontPx: number, fill: string, anchor: 'start' | 'middle' | 'end'): string {
   let out = `<g ${FONT_ATTRS} font-size="${n(fontPx)}" fill="${fill}" text-anchor="${anchor}">`;
   lines.forEach((line, i) => {
@@ -41,17 +82,46 @@ function geo(s: GeoShape, ctx: ShapeRenderContext): string {
   const fill = s.fill === 'none' ? 'none' : s.fill === 'tint' ? tintColor(s.color, ctx.theme) : stroke;
   const dash = dashArray(s.dash, sw);
   const paint = `fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ''}`;
-  let body: string;
+  const rnd = seeded(s.id);
+  const jit = (v: number, amount = 1.2) => v + (rnd() - 0.5) * 2 * amount;
+  let d: string;
   if (s.type === 'ellipse') {
-    body = `<ellipse cx="${n(s.x + s.w / 2)}" cy="${n(s.y + s.h / 2)}" rx="${n(s.w / 2)}" ry="${n(s.h / 2)}" ${paint}/>`;
+    const cx = s.x + s.w / 2;
+    const cy = s.y + s.h / 2;
+    const count = 12;
+    const start = rnd() * Math.PI * 2;
+    const pts: Point[] = [];
+    for (let i = 0; i < count; i++) {
+      const t = start + (i / count) * Math.PI * 2;
+      const k = 1 + (rnd() - 0.5) * 0.035;
+      pts.push({ x: cx + Math.cos(t) * (s.w / 2) * k, y: cy + Math.sin(t) * (s.h / 2) * k });
+    }
+    d = closedLoop(pts);
   } else if (s.type === 'diamond') {
     const cx = s.x + s.w / 2;
     const cy = s.y + s.h / 2;
-    body = `<path d="M${n(cx)} ${n(s.y)}L${n(s.x + s.w)} ${n(cy)}L${n(cx)} ${n(s.y + s.h)}L${n(s.x)} ${n(cy)}Z" ${paint}/>`;
+    const c: Point[] = [{ x: jit(cx), y: s.y }, { x: s.x + s.w, y: jit(cy) }, { x: jit(cx), y: s.y + s.h }, { x: s.x, y: jit(cy) }];
+    d = `M${n(c[0].x)} ${n(c[0].y)}`;
+    for (let i = 0; i < 4; i++) d += wobble(c[i], c[(i + 1) % 4], rnd);
+    d += 'Z';
   } else {
-    const r = Math.min(10, s.w / 4, s.h / 4);
-    body = `<rect x="${n(s.x)}" y="${n(s.y)}" width="${n(s.w)}" height="${n(s.h)}" rx="${n(r)}" ${paint}/>`;
+    const r = Math.min(9, s.w / 4, s.h / 4);
+    const x0 = s.x, y0 = s.y, x1 = s.x + s.w, y1 = s.y + s.h;
+    // Corners: where each side starts and ends, with the corner point between them.
+    const sides: [Point, Point, Point][] = [
+      [{ x: x0 + r, y: jit(y0, 0.8) }, { x: x1 - r, y: jit(y0, 0.8) }, { x: x1, y: y0 }],
+      [{ x: jit(x1, 0.8), y: y0 + r }, { x: jit(x1, 0.8), y: y1 - r }, { x: x1, y: y1 }],
+      [{ x: x1 - r, y: jit(y1, 0.8) }, { x: x0 + r, y: jit(y1, 0.8) }, { x: x0, y: y1 }],
+      [{ x: jit(x0, 0.8), y: y1 - r }, { x: jit(x0, 0.8), y: y0 + r }, { x: x0, y: y0 }],
+    ];
+    d = `M${n(sides[0][0].x)} ${n(sides[0][0].y)}`;
+    sides.forEach(([from, to, corner], i) => {
+      const next = sides[(i + 1) % 4][0];
+      d += wobble(from, to, rnd) + `Q${n(corner.x)} ${n(corner.y)} ${n(next.x)} ${n(next.y)}`;
+    });
+    d += 'Z';
   }
+  const body = `<path d="${d}" ${paint}/>`;
   return body + boxLabel(s, GEO_PAD, s.fill === 'solid' ? textOn(stroke) : stroke);
 }
 
@@ -72,16 +142,19 @@ function textShape(s: TextShape, ctx: ShapeRenderContext): string {
   return textLines(l.lines, x, s.y, l.baseline, l.lineHeight, fontPx, strokeColor(s.color, ctx.theme), s.align === 'left' ? 'start' : s.align === 'right' ? 'end' : 'middle');
 }
 
-function head(kind: Head, tip: Point, dir: Point, sw: number, color: string): string {
+function head(kind: Head, tip: Point, dir: Point, sw: number, color: string, rnd: () => number): string {
   if (kind === 'none') return '';
   if (kind === 'dot') return `<circle cx="${n(tip.x)}" cy="${n(tip.y)}" r="${n(sw * 1.3 + 2)}" fill="${color}"/>`;
-  const len = 7 + sw * 2.6;
-  const half = len * 0.46;
-  const bx = tip.x - dir.x * len;
-  const by = tip.y - dir.y * len;
-  const p1 = `${n(bx - dir.y * half)} ${n(by + dir.x * half)}`;
-  const p2 = `${n(bx + dir.y * half)} ${n(by - dir.x * half)}`;
-  return `<path d="M${n(tip.x)} ${n(tip.y)}L${p1}L${p2}Z" fill="${color}" stroke="${color}" stroke-width="${n(Math.min(sw, 2))}" stroke-linejoin="round"/>`;
+  // Two quick strokes, like a hand-drawn arrowhead.
+  const len = 9 + sw * 2.8;
+  const wing = (side: number): string => {
+    const spread = 0.5 + (rnd() - 0.5) * 0.12;
+    const l = len * (1 + (rnd() - 0.5) * 0.16);
+    const bx = tip.x - dir.x * l;
+    const by = tip.y - dir.y * l;
+    return `${n(bx - dir.y * l * spread * side)} ${n(by + dir.x * l * spread * side)}`;
+  };
+  return `<path d="M${wing(1)}L${n(tip.x)} ${n(tip.y)}L${wing(-1)}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 
 function unit(from: Point, to: Point): Point {
@@ -98,14 +171,10 @@ function arrow(s: ArrowShape, ctx: ShapeRenderContext): string {
   const dash = dashArray(s.dash, sw);
   const dirEnd = unit(g.curved ? g.c : g.a, g.b);
   const dirStart = unit(g.curved ? g.c : g.b, g.a);
-  const total = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
-  // Stop the line inside the head so it does not poke through the tip.
-  const cut = (kind: Head): number => (kind === 'arrow' ? Math.min((7 + sw * 2.6) * 0.7, total / 2.2) : 0);
-  const a = { x: g.a.x - dirStart.x * cut(s.startHead), y: g.a.y - dirStart.y * cut(s.startHead) };
-  const b = { x: g.b.x - dirEnd.x * cut(s.endHead), y: g.b.y - dirEnd.y * cut(s.endHead) };
-  const d = g.curved ? `M${n(a.x)} ${n(a.y)}Q${n(g.c.x)} ${n(g.c.y)} ${n(b.x)} ${n(b.y)}` : `M${n(a.x)} ${n(a.y)}L${n(b.x)} ${n(b.y)}`;
+  const rnd = seeded(s.id);
+  const d = g.curved ? `M${n(g.a.x)} ${n(g.a.y)}Q${n(g.c.x)} ${n(g.c.y)} ${n(g.b.x)} ${n(g.b.y)}` : `M${n(g.a.x)} ${n(g.a.y)}` + wobble(g.a, g.b, rnd, 0.8);
   let out = `<path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
-  out += head(s.startHead, g.a, dirStart, sw, color) + head(s.endHead, g.b, dirEnd, sw, color);
+  out += head(s.startHead, g.a, dirStart, sw, color, rnd) + head(s.endHead, g.b, dirEnd, sw, color, rnd);
   const label = arrowLabelBox(s, g);
   if (label) {
     const fontPx = FONT_PX[s.fontSize];
@@ -129,13 +198,57 @@ export function strokePath(points: number[], ox = 0, oy = 0): string {
   return d + `L${n(px(count - 1))} ${n(py(count - 1))}`;
 }
 
+/** A pen stroke as a filled outline that thins towards both ends, like ink from a marker. */
+function inkOutline(points: number[], ox: number, oy: number, width: number): string {
+  // Sample the smoothed curve (same midpoint smoothing as strokePath).
+  const count = points.length / 2;
+  const P = (i: number): Point => ({ x: ox + points[i * 2], y: oy + points[i * 2 + 1] });
+  const pts: Point[] = [P(0)];
+  if (count === 2) pts.push(P(1));
+  else {
+    let from = P(0);
+    for (let i = 1; i < count - 1; i++) {
+      const c = P(i);
+      const nx = P(i + 1);
+      const to = { x: (c.x + nx.x) / 2, y: (c.y + nx.y) / 2 };
+      const steps = Math.max(1, Math.min(6, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 6)));
+      for (let k = 1; k <= steps; k++) {
+        const t = k / steps;
+        const u = 1 - t;
+        pts.push({ x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y });
+      }
+      from = to;
+    }
+    pts.push(P(count - 1));
+  }
+  const dist: number[] = [0];
+  for (let i = 1; i < pts.length; i++) dist.push(dist[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = dist[dist.length - 1] || 1;
+  const taper = Math.min(total * 0.4, width * 7);
+  const left: string[] = [];
+  const right: string[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const edge = Math.min(dist[i], total - dist[i]) / (taper || 1);
+    const k = 0.42 + 0.58 * Math.sin((Math.min(1, edge) * Math.PI) / 2);
+    const hx = (-(b.y - a.y) / l) * (width / 2) * k;
+    const hy = ((b.x - a.x) / l) * (width / 2) * k;
+    left.push(`${n(pts[i].x + hx)} ${n(pts[i].y + hy)}`);
+    right.push(`${n(pts[i].x - hx)} ${n(pts[i].y - hy)}`);
+  }
+  return `M${left.join('L')}L${right.reverse().join('L')}Z`;
+}
+
 function draw(s: DrawShape, ctx: ShapeRenderContext): string {
   const color = strokeColor(s.color, ctx.theme);
-  const sw = STROKE_WIDTH[s.size] * 1.25;
+  const sw = STROKE_WIDTH[s.size] * 1.45;
   if (s.points.length <= 2 || (s.w === 0 && s.h === 0)) {
     return `<circle cx="${n(s.x + s.points[0])}" cy="${n(s.y + s.points[1])}" r="${n(sw * 0.7)}" fill="${color}"/>`;
   }
-  return `<path d="${strokePath(s.points, s.x, s.y)}" fill="none" stroke="${color}" stroke-width="${n(sw)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  // The thin stroke rounds the outline's corners and ends.
+  return `<path d="${inkOutline(s.points, s.x, s.y, sw)}" fill="${color}" stroke="${color}" stroke-width="${n(sw * 0.4)}" stroke-linejoin="round"/>`;
 }
 
 function image(s: ImageShape, ctx: ShapeRenderContext): string {
