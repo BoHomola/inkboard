@@ -152,6 +152,18 @@ function BoardView({ id, theme }: { id: string; theme: 'light' | 'dark' }): Reac
       setConn(null);
     };
   }, [id, author, local]);
+  // Changes still on their way to the server would be lost by leaving now.
+  useEffect(() => {
+    if (!conn) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (conn.store.pendingCount > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [conn]);
   useEffect(() => {
     document.title = `${title} · Inkboard`;
     (window as unknown as Record<string, unknown>).__inkboard = { get store() { return conn?.store ?? localStore; }, connection: conn, handle };

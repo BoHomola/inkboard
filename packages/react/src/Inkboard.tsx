@@ -60,9 +60,9 @@ type Gesture =
   | { kind: 'pinch'; d: number; cx: number; cy: number; cam: Camera }
   | { kind: 'move'; start: Point; ids: string[]; doc: Doc; moved: boolean; clicked: string | null; wasSelected: boolean; shift: boolean }
   | { kind: 'marquee'; start: Point; base: string[] }
-  | { kind: 'resize'; handle: HandleId; box: Box; ids: string[]; doc: Doc }
-  | { kind: 'end'; id: string; end: 'from' | 'to' }
-  | { kind: 'bend'; id: string }
+  | { kind: 'resize'; handle: HandleId; box: Box; ids: string[]; doc: Doc; start: Point; moved: boolean }
+  | { kind: 'end'; id: string; end: 'from' | 'to'; start: Point; moved: boolean }
+  | { kind: 'bend'; id: string; start: Point; moved: boolean }
   | { kind: 'create'; type: 'rect' | 'ellipse' | 'diamond' | 'note'; start: Point; id: string; shape: ShapeInput | null }
   | { kind: 'arrow'; from: ArrowEnd; id: string; line: boolean; shape: ShapeInput | null }
   | { kind: 'pen'; points: number[] }
@@ -240,7 +240,7 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     if (e.draft) return text.trim() || e.draft.type !== 'text' ? [{ op: 'create', shape: { ...e.draft, id: e.id, text } }] : [];
     return [{ op: 'update', id: e.id, props: { text } }];
   };
-  const finishEditing = useCallback((cancel = false) => {
+  const finishEditing = useCallback((cancel = false, refocus = false) => {
     const e = S.current.editing;
     if (!e) return;
     S.current.editing = null; // re-entrant calls (blur while finishing) must see it gone
@@ -249,7 +249,10 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     const st = S.current.store;
     const text = cancel ? e.original : e.text;
     const existing = st.committedDoc.shapes[e.id];
-    if (cancel && e.draft) {
+    // Only take the keyboard back when the user finished with a key; never when focus went elsewhere.
+    if (refocus) rootRef.current?.focus({ preventScroll: true });
+    if ((cancel && e.draft) || (!e.draft && text === e.original)) {
+      // Nothing typed: commit nothing (the text may have changed underneath meanwhile).
       st.preview(null);
       return;
     }
@@ -261,7 +264,6 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     const ops = editOps(e, text.replace(/\s+$/, ''));
     if (!ops.length) st.preview(null);
     else if (st.commit(ops).length || e.draft) setSelection([e.id]);
-    rootRef.current?.focus({ preventScroll: true });
   }, []);
 
   const startEditing = useCallback((shape: Shape | null, draft?: ShapeInput) => {
@@ -375,6 +377,44 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     setSelection(applied.flatMap((o) => (o.op === 'create' ? [o.shape.id] : [])));
     setTool('select');
   }, []);
+
+  /**
+   * Make pasted images usable on this board: an image stored on another board's server is fetched and
+   * stored here (uploaded, or embedded when there is no server). Images that cannot be fetched are dropped.
+   */
+  const adoptImages = useCallback(async (shapes: Shape[], assets: Record<string, string>): Promise<Shape[]> => {
+    const { conn: c } = S.current;
+    const done = new Map<string, string | null>();
+    const out: Shape[] = [];
+    let lost = 0;
+    for (const s of shapes) {
+      if (s.type !== 'image' || !s.src.startsWith('asset:')) {
+        out.push(s);
+        continue;
+      }
+      if (!done.has(s.src)) {
+        const from = assets[s.src];
+        const here = c ? c.assetUrl(s.src) : null;
+        if (from && here && new URL(here, document.baseURI).href === from) done.set(s.src, s.src);
+        else if (!from) done.set(s.src, null);
+        else {
+          try {
+            const res = await fetch(from);
+            if (!res.ok) throw new Error(String(res.status));
+            const blob = await res.blob();
+            done.set(s.src, (c ? await c.uploadImage(blob) : await fileToEmbeddedImage(blob)).src);
+          } catch {
+            done.set(s.src, null);
+          }
+        }
+      }
+      const src = done.get(s.src);
+      if (src) out.push({ ...s, src });
+      else lost++;
+    }
+    if (lost) report(`${lost === 1 ? 'An image' : `${lost} images`} could not be copied from the other board and ${lost === 1 ? 'was' : 'were'} left out.`);
+    return out;
+  }, [report]);
 
   const copySelection = useCallback((): Shape[] => {
     const { sel: ids, doc: d } = S.current;
@@ -504,11 +544,11 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     if (t === 'select') {
       const h = (e.target as Element).closest?.('[data-handle]')?.getAttribute('data-handle');
       if (h && ids.length) {
-        if (h === 'from' || h === 'to') gesture.current = { kind: 'end', id: ids[0], end: h };
-        else if (h === 'bend') gesture.current = { kind: 'bend', id: ids[0] };
+        if (h === 'from' || h === 'to') gesture.current = { kind: 'end', id: ids[0], end: h, start: p, moved: false };
+        else if (h === 'bend') gesture.current = { kind: 'bend', id: ids[0], start: p, moved: false };
         else {
           const box = docBounds(st.committedDoc, ids);
-          if (box) gesture.current = { kind: 'resize', handle: h as HandleId, box, ids, doc: st.committedDoc };
+          if (box) gesture.current = { kind: 'resize', handle: h as HandleId, box, ids, doc: st.committedDoc, start: p, moved: false };
         }
         return;
       }
@@ -559,6 +599,7 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     const single = g.ids.length === 1 ? g.doc.shapes[g.ids[0]] : null;
     let x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h;
     const min = 8;
+    p = { x: (h.includes('w') ? x0 : x1) + p.x - g.start.x, y: (h.includes('n') ? y0 : y1) + p.y - g.start.y };
     if (h.includes('w')) x0 = Math.min(p.x, x1 - min);
     if (h.includes('e')) x1 = Math.max(p.x, x0 + min);
     if (h.includes('n')) y0 = Math.min(p.y, y1 - min);
@@ -691,7 +732,7 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     const p = toBoard(sp);
     const z = camRef.current.z;
     const { store: st, doc: d } = S.current;
-    if (g.kind === 'move') {
+    if (g.kind === 'move' || g.kind === 'resize' || g.kind === 'end' || g.kind === 'bend') {
       if (!g.moved && Math.hypot(p.x - g.start.x, p.y - g.start.y) * z < (e.pointerType === 'touch' ? 8 : 3)) return;
       g.moved = true;
     }
@@ -769,7 +810,9 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
       case 'resize':
       case 'end':
       case 'bend':
-        st.commit(gestureOps(g, p, e) ?? []);
+        // A click on a handle without dragging changes nothing.
+        if (g.moved) st.commit(gestureOps(g, p, e) ?? []);
+        else st.preview(null);
         break;
       case 'create': {
         gestureOps(g, p, e);
@@ -841,9 +884,11 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
   // ── keyboard & clipboard (only when focus is inside the board) ────────────
   const onKeyDown = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
-    if (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.isContentEditable) return;
+    if (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable) return;
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
+    // A focused button keeps its own keys (Enter and Space activate it).
+    if ((k === 'enter' || k === ' ') && t !== e.currentTarget && t.closest('button, a, [role="button"], [role="radio"], [role="menuitem"]')) return;
     const { sel: ids, doc: d, store: st } = S.current;
     const ro = S.current.readOnly;
     const done = () => {
@@ -930,7 +975,14 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
   const onCopy = (e: React.ClipboardEvent) => {
     if (inField(e) || !S.current.sel.length) return;
     const shapes = copySelection();
-    e.clipboardData.setData('text/plain', JSON.stringify({ [CLIP_MARK]: 1, shapes }));
+    // Images stored on this board's server travel as absolute URLs, so another board can fetch them.
+    const assets: Record<string, string> = {};
+    for (const s of shapes) {
+      if (s.type !== 'image' || !s.src.startsWith('asset:')) continue;
+      const url = resolveAsset(s.src);
+      if (url) assets[s.src] = new URL(url, document.baseURI).href;
+    }
+    e.clipboardData.setData('text/plain', JSON.stringify({ [CLIP_MARK]: 1, shapes, assets }));
     e.preventDefault();
     if (e.type === 'cut') deleteSelection();
   };
@@ -946,13 +998,13 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
     const text = e.clipboardData.getData('text/plain');
     if (text.includes(CLIP_MARK)) {
       try {
-        const data = JSON.parse(text) as { shapes: Shape[] };
+        const data = JSON.parse(text) as { shapes: Shape[]; assets?: Record<string, string> };
         // Validate through core before trusting clipboard content.
         const ok = applyOps({ shapes: {} }, data.shapes.filter((s) => s.type !== 'arrow').map((s) => ({ op: 'create' as const, shape: s })), { lenient: true });
         const valid = new Set(ok.applied.flatMap((o) => (o.op === 'create' ? [o.shape.id] : [])));
         const shapes = data.shapes.filter((s) => s && typeof s.id === 'string' && (valid.has(s.id) || s.type === 'arrow'));
         const same = clipboard.current.length && JSON.stringify(clipboard.current) === JSON.stringify(data.shapes);
-        pasteShapes(shapes, same && !pointerIn.current.inside ? undefined : at);
+        void adoptImages(shapes, data.assets ?? {}).then((ready) => pasteShapes(ready, same && !pointerIn.current.inside ? undefined : at));
         return;
       } catch { /* fall through to plain text */ }
     }
@@ -1111,10 +1163,10 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
           ev.stopPropagation();
           if (ev.key === 'Escape') {
             ev.preventDefault();
-            finishEditing();
+            finishEditing(false, true);
           } else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
             ev.preventDefault();
-            finishEditing();
+            finishEditing(false, true);
           }
         }}
         onPointerDown={(ev) => ev.stopPropagation()}
@@ -1147,7 +1199,11 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
       tabIndex={0}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
-      onBlur={() => setSpaceDown(false)}
+      onBlur={(e) => {
+        setSpaceDown(false);
+        // A real blur (the element is still there): focus went where the user sent it; do not follow it.
+        if (e.target === lastFocus.current) lastFocus.current = null;
+      }}
       onFocus={(e) => {
         lastFocus.current = e.target;
       }}
@@ -1233,8 +1289,9 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
         showHistory={showHistory}
         historyOpen={historyOpen}
         onHistory={() => {
-          setHistoryOpen((v) => !v);
-          setViewing(null);
+          // Closing the panel leaves the preview; re-opening it (phones) keeps the preview.
+          if (historyOpen) setViewing(null);
+          setHistoryOpen(!historyOpen);
         }}
         styleAvailable={!readOnly && styleTypes.length > 0}
         styleOpen={styleOpen}
@@ -1273,6 +1330,8 @@ export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkbo
               const d = await conn.docAt(rev);
               setSelection([]);
               setViewing({ rev, doc: d });
+              // On a phone the sheet covers the board: get out of the way, the banner stays.
+              if (S.current.size.w < 640) setHistoryOpen(false);
             } catch (e) {
               report(`Could not load revision ${rev}: ${(e as Error).message}`);
             }

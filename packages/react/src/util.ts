@@ -11,10 +11,11 @@ export function simplify(points: number[], epsilon: number): number[] {
     const [a, b] = stack.pop()!;
     const ax = points[a * 2], ay = points[a * 2 + 1], bx = points[b * 2], by = points[b * 2 + 1];
     const dx = bx - ax, dy = by - ay;
-    const len = Math.hypot(dx, dy) || 1;
+    const len = Math.hypot(dx, dy);
     let max = 0, idx = -1;
     for (let i = a + 1; i < b; i++) {
-      const d = Math.abs((points[i * 2] - ax) * dy - (points[i * 2 + 1] - ay) * dx) / len;
+      // A closed loop starts and ends at the same point: measure from that point, not from a zero-length line.
+      const d = len < 1e-6 ? Math.hypot(points[i * 2] - ax, points[i * 2 + 1] - ay) : Math.abs((points[i * 2] - ax) * dy - (points[i * 2 + 1] - ay) * dx) / len;
       if (d > max) { max = d; idx = i; }
     }
     if (idx >= 0 && max > epsilon) {

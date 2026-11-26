@@ -207,6 +207,61 @@ check(rect.color === 'blue' && rect.fill === 'tint', 'style panel changes the se
   await click(page, rect.x + 4, rect.y + rect.h / 2);
 }
 
+// A closed pen loop (ends where it started) stays a loop.
+{
+  await page.keyboard.press('p');
+  const c = await at(page, 820, 520);
+  await page.mouse.move(c.x + 40, c.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 48; i++) await page.mouse.move(c.x + Math.cos((i / 48) * 2 * Math.PI) * 40, c.y + Math.sin((i / 48) * 2 * Math.PI) * 40);
+  await page.mouse.up();
+  await page.keyboard.press('v');
+  const loop = (await byType(page, 'draw')).at(-1);
+  check(loop.points.length >= 12 && loop.w > 70 && loop.h > 70, `closed loop keeps its shape (${loop.points.length / 2} points, ${loop.w}×${loop.h})`);
+  await page.keyboard.press('Control+z');
+}
+
+// A click on a resize handle without dragging changes nothing (multi-selection).
+{
+  await page.keyboard.press('Control+a');
+  const before = JSON.stringify(await shapes(page));
+  const h = await page.locator('[data-handle="se"] rect').last().boundingBox();
+  await page.mouse.click(h.x + h.width / 2 + 1, h.y + h.height / 2 + 1);
+  check(JSON.stringify(await shapes(page)) === before, 'clicking a resize handle changes nothing');
+  await page.keyboard.press('Escape');
+}
+
+// Keys on focused controls belong to the control: Enter on Undo undoes, it does not open the text editor.
+{
+  await click(page, rect.x + 4, rect.y + rect.h / 2);
+  await page.keyboard.press('ArrowRight');
+  const x = (await byType(page, 'rect'))[0].x;
+  await page.focus('.ikb-undo');
+  await page.keyboard.press('Enter');
+  check((await page.locator('.ikb-text-editor').count()) === 0, 'Enter on the Undo button does not open the label editor');
+  check((await byType(page, 'rect'))[0].x === x - 1, 'Enter on the Undo button undoes');
+}
+
+// Embedding: clicking into the host page's own input while editing a label hands the keyboard over.
+{
+  await page.evaluate(() => {
+    const i = document.createElement('input');
+    i.id = 'host-input';
+    i.style.cssText = 'position:fixed;top:8px;left:420px;z-index:99;width:160px';
+    document.body.appendChild(i);
+  });
+  const c = await at(page, rect.x + rect.w / 2, rect.y + 20);
+  await page.mouse.dblclick(c.x, c.y);
+  await page.waitForSelector('.ikb-text-editor');
+  await page.click('#host-input');
+  await page.keyboard.type('host text r');
+  check((await page.inputValue('#host-input')) === 'host text r', 'typing lands in the host input, not on the board');
+  check((await page.evaluate(() => document.activeElement.id)) === 'host-input' && (await page.locator('.ikb-text-editor').count()) === 0, 'the label editor closed and focus stayed outside');
+  check((await byType(page, 'rect'))[0].text === 'Ideas' && (await byType(page, 'rect')).length === 1, 'the label is unchanged and no shortcut fired');
+  await page.evaluate(() => document.getElementById('host-input').remove());
+  await click(page, rect.x + 4, rect.y + rect.h / 2);
+}
+
 // Marquee select everything, duplicate, delete the copies.
 const n0 = (await shapes(page)).length;
 await page.keyboard.press('Control+a');

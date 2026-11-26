@@ -29,11 +29,11 @@ const until = async (fn, ms = 5000) => {
 };
 
 const browser = await chromium.launch();
-async function open(author, viewport = { width: 1280, height: 800 }) {
-  const ctx = await browser.newContext({ viewport });
+async function open(author, viewport = { width: 1280, height: 800 }, id = board) {
+  const ctx = await browser.newContext({ viewport, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => check(false, `page error (${author}): ${e.message}`));
-  await page.goto(`${base}/?author=${author}#/b/${board}`);
+  await page.goto(`${base}/?author=${author}#/b/${id}`);
   await page.waitForSelector('.ikb-status[data-status="live"]');
   return page;
 }
@@ -79,6 +79,19 @@ try {
     const seen = await until(async () => (await shapes(ann)).some((s) => s.type === 'ellipse') && (await shapes(ben)).some((s) => s.type === 'ellipse'));
     check(seen, 'both browsers see the shape the agent added with the CLI');
     // …and the agent sees what the humans drew.
+    // A label editor opened but not typed in must not overwrite what the agent writes meanwhile.
+    await ben.mouse.dblclick(c.x, c.y);
+    await ben.waitForSelector('.ikb-text-editor');
+    run('set', rect.id, '--text', 'Agent plan');
+    await until(async () => (await ben.evaluate((id) => window.__inkboard.store.committedDoc.shapes[id].text, rect.id)) === 'Agent plan');
+    const revBefore = await ben.evaluate(() => window.__inkboard.store.rev);
+    const away = await at(ben, rect.x - 150, rect.y + 200);
+    await ben.mouse.click(away.x, away.y);
+    await new Promise((r) => setTimeout(r, 600));
+    check((await shapes(ann)).find((s) => s.id === rect.id)?.text === 'Agent plan', "closing an untouched editor keeps the agent's text");
+    check((await ben.evaluate(() => window.__inkboard.store.rev)) === revBefore, '…and records no revision');
+    run('set', rect.id, '--text', 'Plan');
+    await until(async () => (await shapes(ann)).find((s) => s.id === rect.id)?.text === 'Plan');
     const list = run('ls');
     check(/Plan/.test(list), 'the agent reads the label a human typed (inkboard ls)');
   } else {
@@ -96,6 +109,18 @@ try {
     return !!el && el.getBBox().width > 0 && el.href.baseVal.includes('/assets/');
   }));
   check(loaded, "the image renders in Ben's browser from the server asset URL");
+
+  // Copy the image on this board, paste it on another: it is stored there too.
+  {
+    await ann.keyboard.press('Control+c');
+    const other = await open('Ann', { width: 1280, height: 800 }, `${board}-b`);
+    await other.keyboard.press('Control+v');
+    const pasted = await until(async () => (await shapes(other)).find((s) => s.type === 'image'));
+    check(pasted && pasted.src.startsWith('asset:'), `image pasted on another board (${pasted?.src})`);
+    const status = pasted ? (await fetch(`${base}/api/boards/${board}-b/assets/${pasted.src.slice(6)}`)).status : 0;
+    check(status === 200, `the other board has its own copy of the image (HTTP ${status})`);
+    await other.context().close();
+  }
 
   // Undo is per person: Ann's undo removes her image, not Ben's label.
   await ann.click('.ikb-undo');
@@ -120,6 +145,20 @@ try {
   check(shown === 1, `oldest revision shows only the first shape (${shown})`);
   check((await shapes(ann)).length === count, 'previewing does not change the board');
   await ann.screenshot({ path: path.join(out, 'connected-viewing.png') });
+  // Phone: picking an entry closes the sheet and keeps the preview with its banner.
+  {
+    const phone = await open('Pia', { width: 390, height: 844 });
+    await phone.click('.ikb-history-toggle');
+    await phone.waitForSelector('.ikb-history-item');
+    await phone.locator('.ikb-history-item').last().click();
+    await phone.waitForSelector('.ikb-banner');
+    check((await phone.locator('.ikb-history').count()) === 0, 'phone: picking a revision closes the history sheet');
+    check((await phone.locator('.ikb-canvas [data-shape]').count()) === 1 && (await phone.locator('.ikb-restore').count()) === 1, 'phone: the old revision is shown with Restore / Back to now');
+    await phone.screenshot({ path: path.join(out, 'phone-viewing.png') });
+    await phone.click('.ikb-back');
+    check((await phone.locator('.ikb-banner').count()) === 0 && (await phone.locator('.ikb-canvas [data-shape]').count()) === count, 'phone: Back to now returns to the live board');
+    await phone.context().close();
+  }
   await ann.click('.ikb-restore');
   check(await until(async () => (await shapes(ben)).length === 1), 'restore brings everyone back to that revision');
   await ann.waitForSelector('.ikb-banner', { state: 'detached' });
@@ -140,6 +179,7 @@ try {
   await ben.screenshot({ path: path.join(out, 'board-list.png') });
 } finally {
   await fetch(`${base}/api/boards/${board}`, { method: 'DELETE' }).catch(() => {});
+  await fetch(`${base}/api/boards/${board}-b`, { method: 'DELETE' }).catch(() => {});
   await browser.close();
 }
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
