@@ -146,7 +146,24 @@ export function arrowLabelBox(arrow: ArrowShape, g: ArrowGeometry): Box | null {
   const l = layoutText(arrow.text, FONT_PX[arrow.fontSize], 240);
   const w = l.width + 12;
   const h = l.height + 6;
-  return { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h };
+  let cx = g.mid.x;
+  let cy = g.mid.y;
+  // On a short arrow the label would hide the whole line: put it beside the arrow instead.
+  const dx = g.b.x - g.a.x;
+  const dy = g.b.y - g.a.y;
+  const len = Math.hypot(dx, dy);
+  if (len > 0 && len < (Math.abs(dx) * w + Math.abs(dy) * h) / len + 44) {
+    let nx = -dy / len;
+    let ny = dx / len;
+    if (nx < 0 || (nx === 0 && ny > 0)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const off = Math.abs(nx) * (w / 2) + Math.abs(ny) * (h / 2) + 6;
+    cx += nx * off;
+    cy += ny * off;
+  }
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
 }
 
 /** The bounding box of a shape in board coordinates. */

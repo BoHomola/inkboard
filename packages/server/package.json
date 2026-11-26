@@ -1,0 +1,20 @@
+{
+  "name": "inkboard",
+  "version": "0.1.0",
+  "description": "Inkboard server, CLI and MCP server: boards as single SQLite files with full revision history, headless PNG rendering, live sync for the browser UI.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "inkboard": "./dist/cli.js" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "fonts", "public"],
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "tsup && node ../../scripts/copy-web.mjs"
+  },
+  "dependencies": {
+    "@inkboard/core": "0.1.0",
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}

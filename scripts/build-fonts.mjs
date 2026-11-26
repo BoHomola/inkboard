@@ -1,5 +1,5 @@
 // Builds the bundled font assets from @fontsource/inter (SIL OFL 1.1):
-//  - assets/fonts/*.ttf           used by the headless PNG renderer (resvg)
+//  - packages/server/fonts/*.ttf           used by the headless PNG renderer (resvg)
 //  - packages/core/src/font-metrics.ts   advance widths, so text wraps identically in browser and on the server
 //  - packages/react/src/font.css  @font-face with inlined woff2 (latin + latin-ext)
 import fs from 'node:fs';
@@ -57,10 +57,10 @@ function woffToSfnt(buf) {
 
 const widths = new Map();
 let upm = 2048, asc = 0, desc = 0;
-fs.mkdirSync(path.join(root, 'assets/fonts'), { recursive: true });
+fs.mkdirSync(path.join(root, 'packages/server/fonts'), { recursive: true });
 for (const s of SUBSETS) {
   const ttf = woffToSfnt(fs.readFileSync(path.join(src, `inter-${s}-${WEIGHT}-normal.woff`)));
-  fs.writeFileSync(path.join(root, `assets/fonts/Inter-${WEIGHT}-${s}.ttf`), ttf);
+  fs.writeFileSync(path.join(root, `packages/server/fonts/Inter-${WEIGHT}-${s}.ttf`), ttf);
   const font = opentype.parse(ttf.buffer.slice(ttf.byteOffset, ttf.byteOffset + ttf.length));
   upm = font.unitsPerEm; asc = font.ascender; desc = -font.descender;
   for (const [cp, gi] of Object.entries(font.tables.cmap.glyphIndexMap)) {

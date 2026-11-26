@@ -166,8 +166,11 @@ export interface Revision {
   ops: Op[];
   /** Ops that undo this revision. */
   inverse: Op[];
-  /** Set on undo/redo/restore revisions. */
-  meta?: { undo?: { ptr: number; top: number }; restoreOf?: number };
+  /**
+   * Set on undo/redo/restore revisions. `undo.ptr` is the revision whose state this one returns to;
+   * `undo.redo` the revisions a following redo would go forward to (last first).
+   */
+  meta?: { undo?: { ptr: number; redo: number[] }; restoreOf?: number };
 }
 
 export interface Point {

@@ -111,7 +111,7 @@ function arrow(s: ArrowShape, ctx: ShapeRenderContext): string {
     const fontPx = FONT_PX[s.fontSize];
     const l = layoutText(s.text, fontPx, 240);
     out += `<rect x="${n(label.x)}" y="${n(label.y)}" width="${n(label.w)}" height="${n(label.h)}" rx="5" fill="${ctx.theme.background}"/>`;
-    out += textLines(l.lines, g.mid.x, label.y + 3, l.baseline, l.lineHeight, fontPx, color, 'middle');
+    out += textLines(l.lines, label.x + label.w / 2, label.y + 3, l.baseline, l.lineHeight, fontPx, color, 'middle');
   }
   return out;
 }

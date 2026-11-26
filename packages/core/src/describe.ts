@@ -235,7 +235,7 @@ export function formatHistory(groups: readonly RevisionGroup[], now = Date.now()
   if (!groups.length) return '(no history yet)';
   const rows = [...groups].reverse().map((g) => [
     g.from === g.to ? `rev ${g.to}` : `rev ${g.from}-${g.to}`,
-    `${g.kind} ${g.author}`,
+    g.author === g.kind ? g.kind : `${g.kind} ${g.author}`,
     `${g.ts.slice(0, 16).replace('T', ' ')}Z (${relativeTime(g.ts, now)})`,
     (g.message && g.message !== g.summary ? `${JSON.stringify(g.message)} — ` : '') + g.summary,
   ]);
