@@ -1,0 +1,7 @@
+node_modules
+dist
+*.tsbuildinfo
+.inkboard
+packages/server/public
+test-results
+*.log
