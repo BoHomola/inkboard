@@ -1,6 +1,6 @@
 // End-to-end test of live boards: two browsers and an agent (the CLI) on one board, history, restore, images.
 // Usage: node apps/web/e2e/connected.mjs [baseUrl] [outDir]
-//   Needs a running inkboard server; baseUrl is the web app (vite dev proxying /api, or the server itself).
+//   Needs a running inkslate server; baseUrl is the web app (vite dev proxying /api, or the server itself).
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -37,7 +37,7 @@ async function open(author, viewport = { width: 1280, height: 800 }, id = board)
   await page.waitForSelector('.ikb-status[data-status="live"]');
   return page;
 }
-const shapes = (page) => page.evaluate(() => Object.values(window.__inkboard.store.doc.shapes));
+const shapes = (page) => page.evaluate(() => Object.values(window.__inkslate.store.doc.shapes));
 const at = (page, x, y) =>
   page.evaluate(([bx, by]) => {
     const m = document.querySelector('.ikb-canvas g[transform]').getScreenCTM();
@@ -74,7 +74,7 @@ try {
 
   // An agent adds shapes through the CLI; both browsers see them without reloading.
   if (fs.existsSync(cli)) {
-    const run = (...args) => execFileSync('node', [cli, '-b', board, ...args], { encoding: 'utf8', env: { ...process.env, INKBOARD_AUTHOR: 'smoke-agent' } });
+    const run = (...args) => execFileSync('node', [cli, '-b', board, ...args], { encoding: 'utf8', env: { ...process.env, INKSLATE_AUTHOR: 'smoke-agent' } });
     run('add', 'ellipse', 'From the agent', '--x', '120', '--y', '-100', '--color', 'green', '--fill', 'tint', '-m', 'Agent adds a step');
     const seen = await until(async () => (await shapes(ann)).some((s) => s.type === 'ellipse') && (await shapes(ben)).some((s) => s.type === 'ellipse'));
     check(seen, 'both browsers see the shape the agent added with the CLI');
@@ -83,17 +83,17 @@ try {
     await ben.mouse.dblclick(c.x, c.y);
     await ben.waitForSelector('.ikb-text-editor');
     run('set', rect.id, '--text', 'Agent plan');
-    await until(async () => (await ben.evaluate((id) => window.__inkboard.store.committedDoc.shapes[id].text, rect.id)) === 'Agent plan');
-    const revBefore = await ben.evaluate(() => window.__inkboard.store.rev);
+    await until(async () => (await ben.evaluate((id) => window.__inkslate.store.committedDoc.shapes[id].text, rect.id)) === 'Agent plan');
+    const revBefore = await ben.evaluate(() => window.__inkslate.store.rev);
     const away = await at(ben, rect.x - 150, rect.y + 200);
     await ben.mouse.click(away.x, away.y);
     await new Promise((r) => setTimeout(r, 600));
     check((await shapes(ann)).find((s) => s.id === rect.id)?.text === 'Agent plan', "closing an untouched editor keeps the agent's text");
-    check((await ben.evaluate(() => window.__inkboard.store.rev)) === revBefore, '…and records no revision');
+    check((await ben.evaluate(() => window.__inkslate.store.rev)) === revBefore, '…and records no revision');
     run('set', rect.id, '--text', 'Plan');
     await until(async () => (await shapes(ann)).find((s) => s.id === rect.id)?.text === 'Plan');
     const list = run('ls');
-    check(/Plan/.test(list), 'the agent reads the label a human typed (inkboard ls)');
+    check(/Plan/.test(list), 'the agent reads the label a human typed (inkslate ls)');
   } else {
     console.log('  skip  CLI not built; agent cross-test skipped');
   }

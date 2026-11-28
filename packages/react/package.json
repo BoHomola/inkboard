@@ -1,21 +1,56 @@
 {
-  "name": "@inkboard/react",
+  "name": "@inkslate/react",
   "version": "0.1.0",
-  "description": "Inkboard React component: an embeddable whiteboard (pen, text, boxes, notes, images, arrows) that syncs live with an inkboard server.",
+  "description": "Inkslate React component: an embeddable whiteboard (pen, text, boxes, notes, images, arrows) that syncs live with an inkslate server.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./style.css": "./dist/style.css"
   },
-  "files": ["dist"],
-  "sideEffects": ["*.css"],
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts --clean --external react --external react-dom --external @inkboard/core && cat src/font.css src/inkboard.css > dist/style.css"
+    "build": "tsup src/index.ts --format esm --dts --clean --external react --external react-dom --external @inkslate/core && cat src/font.css src/inkslate.css > dist/style.css",
+    "prepack": "cp ../../LICENSE ."
   },
-  "dependencies": { "@inkboard/core": "0.1.0" },
-  "peerDependencies": { "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0" },
-  "devDependencies": { "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "react": "^19.0.0", "react-dom": "^19.0.0" }
+  "dependencies": {
+    "@inkslate/core": "0.1.0"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BoHomola/inkslate.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/BoHomola/inkslate#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "whiteboard",
+    "canvas",
+    "drawing",
+    "agent",
+    "mcp",
+    "react"
+  ]
 }

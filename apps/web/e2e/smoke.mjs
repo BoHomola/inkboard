@@ -28,7 +28,7 @@ async function open(viewport, theme = 'light', touch = false) {
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
-const shapes = (page) => page.evaluate(() => Object.values(window.__inkboard.store.doc.shapes));
+const shapes = (page) => page.evaluate(() => Object.values(window.__inkslate.store.doc.shapes));
 const byType = async (page, type) => (await shapes(page)).filter((s) => s.type === type);
 // Board → page coordinates through the canvas transform.
 const at = (page, x, y) =>
@@ -186,7 +186,7 @@ check(rect.color === 'blue' && rect.fill === 'tint', 'style panel changes the se
     return { x: m.a * p.x + m.e, y: m.d * p.y + m.f };
   }, arrow.id);
   await page.mouse.click(g.x, g.y);
-  check((await page.evaluate(() => window.__inkboard.handle.current.getSelection()))[0] === arrow.id, 'clicking the arrow selects it');
+  check((await page.evaluate(() => window.__inkslate.handle.current.getSelection()))[0] === arrow.id, 'clicking the arrow selects it');
   const grab = async (name, dx, dy) => {
     const h = await page.locator(`[data-handle="${name}"] circle`).last().boundingBox();
     await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
@@ -292,9 +292,9 @@ await page.click('.ikb-fit');
 check((await zoomText()) === z1, 'fit returns to the same zoom');
 
 // Export SVG through the handle and through the menu.
-const svg = await page.evaluate(() => window.__inkboard.handle.current.exportSvg());
+const svg = await page.evaluate(() => window.__inkslate.handle.current.exportSvg());
 check(svg.startsWith('<svg') && svg.includes('Ideas') && svg.includes('@font-face'), 'exportSvg() returns a self-contained SVG');
-const png = await page.evaluate(async () => (await window.__inkboard.handle.current.exportPng()).size);
+const png = await page.evaluate(async () => (await window.__inkslate.handle.current.exportPng()).size);
 check(png > 2000, `exportPng() returns a PNG (${png} bytes)`);
 await page.keyboard.press('Escape');
 await page.click('.ikb-export');
@@ -310,9 +310,9 @@ await click(page, rect.x + 4, rect.y + rect.h / 2);
 await page.screenshot({ path: path.join(out, 'desktop-light.png') });
 
 // Same board in dark.
-const doc = await page.evaluate(() => window.__inkboard.store.doc);
+const doc = await page.evaluate(() => window.__inkslate.store.doc);
 const dark = await open({ width: 1280, height: 800 }, 'dark');
-await dark.evaluate((d) => window.__inkboard.store.commit(Object.values(d.shapes).sort((a, b) => (a.type === 'arrow') - (b.type === 'arrow')).map((shape) => ({ op: 'create', shape }))), doc);
+await dark.evaluate((d) => window.__inkslate.store.commit(Object.values(d.shapes).sort((a, b) => (a.type === 'arrow') - (b.type === 'arrow')).map((shape) => ({ op: 'create', shape }))), doc);
 await dark.click('.ikb-fit');
 await dark.keyboard.press('a');
 await dark.screenshot({ path: path.join(out, 'desktop-dark.png') });
@@ -322,7 +322,7 @@ await dark.context().close();
 console.log('phone');
 for (const theme of ['light', 'dark']) {
   const phone = await open({ width: 390, height: 844 }, theme, true);
-  await phone.evaluate((d) => window.__inkboard.store.commit(Object.values(d.shapes).sort((a, b) => (a.type === 'arrow') - (b.type === 'arrow')).map((shape) => ({ op: 'create', shape }))), doc);
+  await phone.evaluate((d) => window.__inkslate.store.commit(Object.values(d.shapes).sort((a, b) => (a.type === 'arrow') - (b.type === 'arrow')).map((shape) => ({ op: 'create', shape }))), doc);
   await phone.tap('.ikb-fit');
   await phone.screenshot({ path: path.join(out, `phone-${theme}-board.png`) });
   check((await phone.getAttribute('.ikb-root', 'data-compact')) === 'true', `${theme}: compact layout on a phone`);

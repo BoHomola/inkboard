@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
-import { InkboardError, describeDoc, diffDocs, formatDiff, formatHistory, groupRevisions, summarizeOps, type OpInput } from '@inkboard/core';
+import { InkslateError, describeDoc, diffDocs, formatDiff, formatHistory, groupRevisions, summarizeOps, type OpInput } from '@inkslate/core';
 import { HELP_OPS } from './help.js';
 import { renderPng } from './png.js';
 import { BoardDir } from './storage.js';
@@ -43,7 +43,7 @@ export function callTool(dir: BoardDir, name: string, a: Record<string, unknown>
     b.close();
     return text(`Created board "${b.id}".`);
   }
-  if (typeof a.board !== 'string') throw new InkboardError('"board" is required');
+  if (typeof a.board !== 'string') throw new InkslateError('"board" is required');
   const board = dir.open(a.board);
   try {
     switch (name) {
@@ -59,14 +59,14 @@ export function callTool(dir: BoardDir, name: string, a: Record<string, unknown>
         return out;
       }
       case 'board_edit': {
-        if (!Array.isArray(a.ops)) throw new InkboardError('"ops" must be a list of ops');
+        if (!Array.isArray(a.ops)) throw new InkslateError('"ops" must be a list of ops');
         const r = board.commit(a.ops as OpInput[], by);
         const ids = r.applied.flatMap((o) => (o.op === 'create' ? [o.shape.id] : []));
         return text(r.rev == null ? 'No change.' : `rev ${r.rev} · ${r.summary}${ids.length ? `\nCreated ids: ${ids.join(', ')}` : ''}`);
       }
       case 'board_add_image': {
         const file = String(a.path ?? '');
-        if (!fs.existsSync(file)) throw new InkboardError(`no such file: ${file}`);
+        if (!fs.existsSync(file)) throw new InkslateError(`no such file: ${file}`);
         const asset = board.putAsset(fs.readFileSync(file));
         const k = typeof a.w === 'number' ? a.w / asset.w : Math.min(1, 480 / asset.w, 480 / asset.h);
         const shape: Record<string, unknown> = { type: 'image', src: asset.src, w: Math.round(asset.w * k), h: Math.round(asset.h * k), alt: typeof a.alt === 'string' ? a.alt : file.split('/').pop() };
@@ -96,7 +96,7 @@ export function callTool(dir: BoardDir, name: string, a: Record<string, unknown>
         return text(`rev ${r.rev ?? r.head} · the board is back to the state of rev ${r.to} · ${r.summary}`);
       }
     }
-    throw new InkboardError(`unknown tool "${name}"`);
+    throw new InkslateError(`unknown tool "${name}"`);
   } finally {
     board.close();
   }
@@ -125,7 +125,7 @@ export function runMcp(opts: { dir?: string; author?: string } = {}): Promise<vo
       return ok({
         protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'inkboard', version: '0.1.0' },
+        serverInfo: { name: 'inkslate', version: '0.1.0' },
         instructions: 'Whiteboards with full history. Look with board_view (text + picture), change with board_edit, check again with board_view. People may be editing the same board in their browser at the same time.',
       });
     }
@@ -135,7 +135,7 @@ export function runMcp(opts: { dir?: string; author?: string } = {}): Promise<vo
       try {
         return ok({ content: callTool(dir, String(params.name), (params.arguments as Record<string, unknown>) ?? {}, author || 'agent') });
       } catch (e) {
-        if (!(e instanceof InkboardError)) console.error(e);
+        if (!(e instanceof InkslateError)) console.error(e);
         return ok({ content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }], isError: true });
       }
     }

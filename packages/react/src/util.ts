@@ -1,4 +1,4 @@
-import { FONT_FAMILY, FONT_NAME, FONT_WEIGHT, renderSvg, type Doc, type RenderOptions, type ThemeName } from '@inkboard/core';
+import { FONT_FAMILY, FONT_NAME, FONT_WEIGHT, renderSvg, type Doc, type RenderOptions, type ThemeName } from '@inkslate/core';
 
 /** Ramer–Douglas–Peucker on a flat x,y list. `extra` (one value per point) is thinned alongside into `extraOut`. */
 export function simplify(points: number[], epsilon: number, extra?: number[], extraOut?: number[]): number[] {
@@ -143,4 +143,4 @@ export function download(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-export const CLIP_MARK = 'inkboard/shapes';
+export const CLIP_MARK = 'inkslate/shapes';

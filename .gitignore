@@ -1,7 +1,10 @@
 node_modules
 dist
 *.tsbuildinfo
-.inkboard
+.inkslate
 packages/server/public
 test-results
 *.log
+packages/core/README.md
+packages/server/README.md
+packages/*/LICENSE

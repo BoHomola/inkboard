@@ -1,4 +1,4 @@
-/* Inkboard UI. Everything is scoped under .ikb-root; theme it by overriding the --ikb-* variables. */
+/* Inkslate UI. Everything is scoped under .ikb-root; theme it by overriding the --ikb-* variables. */
 .ikb-root {
   --ikb-canvas: #fbfbf9;
   --ikb-accent: #2f6fed;

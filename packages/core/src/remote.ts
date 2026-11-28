@@ -3,7 +3,7 @@ import { BoardStore, type LocalCommit } from './store.js';
 import type { AuthorKind, Doc, Op, Revision } from './types.js';
 
 export interface ConnectOptions {
-  /** Base URL of an inkboard server, e.g. `https://boards.example.com` or `/inkboard`. No trailing slash needed. */
+  /** Base URL of an inkslate server, e.g. `https://boards.example.com` or `/inkslate`. No trailing slash needed. */
   url: string;
   /** Board id. */
   board: string;
@@ -51,7 +51,7 @@ export interface BoardConnection {
 }
 
 /**
- * Connect a store to a board on an inkboard server: loads it, streams other people's changes in
+ * Connect a store to a board on an inkslate server: loads it, streams other people's changes in
  * (server-sent events) and sends local commits out (in order, retried while offline).
  */
 export function connectBoard(opts: ConnectOptions): BoardConnection {

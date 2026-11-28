@@ -1,13 +1,40 @@
 {
-  "name": "@inkboard/core",
+  "name": "@inkslate/core",
   "version": "0.1.0",
-  "description": "Inkboard core: document model, operations, history-friendly diffs, SVG renderer and text descriptions. No DOM, no dependencies.",
+  "description": "Inkslate core: document model, operations, history-friendly diffs, SVG renderer and text descriptions. No DOM, no dependencies.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "sideEffects": false,
-  "scripts": { "build": "tsup src/index.ts --format esm --dts --clean" }
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "prepack": "cp ../../README.md ../../LICENSE ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BoHomola/inkslate.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/BoHomola/inkslate#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "whiteboard",
+    "canvas",
+    "drawing",
+    "agent",
+    "mcp",
+    "react"
+  ]
 }

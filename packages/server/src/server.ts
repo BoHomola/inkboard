@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { InkboardError, describeDoc, diffDocs, formatDiff, formatHistory, groupRevisions, renderSvg, summarizeOps, type AuthorKind, type OpInput, type RenderOptions } from '@inkboard/core';
+import { InkslateError, describeDoc, diffDocs, formatDiff, formatHistory, groupRevisions, renderSvg, summarizeOps, type AuthorKind, type OpInput, type RenderOptions } from '@inkslate/core';
 import { renderPng } from './png.js';
 import { Board, BoardDir, type StoredRevision } from './storage.js';
 
 export interface ServeOptions {
-  /** Directory with the board files. Default: $INKBOARD_DIR or ~/.inkboard/boards. */
+  /** Directory with the board files. Default: $INKSLATE_DIR or ~/.inkslate/boards. */
   dir?: string;
   port?: number;
   /** Default 127.0.0.1. The server has no authentication: put it behind your app or a proxy before exposing it. */
@@ -107,7 +107,7 @@ export function renderOptionsFromQuery(q: URLSearchParams): RenderOptions {
   return o;
 }
 
-export interface InkboardServer {
+export interface InkslateServer {
   server: http.Server;
   boards: BoardDir;
   /** The request handler, for mounting in another Node HTTP server. */
@@ -117,7 +117,7 @@ export interface InkboardServer {
 }
 
 /** The HTTP + live-sync server: REST API under /api, server-sent events per board, and the web UI. */
-export function createServer(opts: ServeOptions = {}): InkboardServer {
+export function createServer(opts: ServeOptions = {}): InkslateServer {
   const boards = new BoardDir(opts.dir);
   const live = new Map<string, Live>();
   const here = path.dirname(fileURLToPath(import.meta.url));
@@ -313,7 +313,7 @@ export function createServer(opts: ServeOptions = {}): InkboardServer {
         return void res.end(r.svg);
       }
       const r = renderPng(d.doc, ro);
-      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-inkboard-rev': String(d.rev), 'x-inkboard-bounds': JSON.stringify(r.bounds) });
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-inkslate-rev': String(d.rev), 'x-inkslate-bounds': JSON.stringify(r.bounds) });
       return void res.end(r.png);
     }
     if (action === 'assets') {
@@ -337,7 +337,7 @@ export function createServer(opts: ServeOptions = {}): InkboardServer {
   function serveStatic(res: ServerResponse, pathname: string): void {
     if (!publicDir) {
       res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-      return void res.end('inkboard server is running (the web UI is not built). API: /api/boards\n');
+      return void res.end('inkslate server is running (the web UI is not built). API: /api/boards\n');
     }
     let file = path.join(publicDir, path.normalize(decodeURIComponent(pathname)).replace(/^([/\\]|\.\.)+/, ''));
     if (!file.startsWith(publicDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(publicDir, 'index.html');
@@ -354,7 +354,7 @@ export function createServer(opts: ServeOptions = {}): InkboardServer {
     }
   };
   const fail = (res: ServerResponse, err: unknown): void => {
-    const status = err instanceof HttpError ? err.status : err instanceof InkboardError ? (/^no (board|revision)/.test(err.message) ? 404 : 400) : err instanceof URIError ? 400 : 500;
+    const status = err instanceof HttpError ? err.status : err instanceof InkslateError ? (/^no (board|revision)/.test(err.message) ? 404 : 400) : err instanceof URIError ? 400 : 500;
     if (status === 500) console.error(err);
     if (res.headersSent) return void res.end();
     json(res, status, { error: status === 500 ? 'internal error' : err instanceof URIError ? 'malformed URL' : (err as Error).message });

@@ -5,9 +5,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as Database, StatementSync } from 'node:sqlite';
 import {
-  InkboardError, applyOps, defaultNextId, diffDocs, emptyDoc, summarizeOps,
+  InkslateError, applyOps, defaultNextId, diffDocs, emptyDoc, summarizeOps,
   type AuthorKind, type Doc, type Op, type OpInput, type Revision, type ShapeType,
-} from '@inkboard/core';
+} from '@inkslate/core';
 import { probeImage } from './images.js';
 
 // Loaded through require: bundlers and test runners strip the "node:" prefix from imports, and
@@ -17,7 +17,7 @@ const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof
 const SNAPSHOT_EVERY = 25;
 const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 const BOARD_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-export const BOARD_EXT = '.inkboard';
+export const BOARD_EXT = '.inkslate';
 
 export interface Author {
   author: string;
@@ -84,7 +84,7 @@ export class Board {
   /** Open a board file; `create` makes it if missing. */
   static open(file: string, opts: { create?: boolean; title?: string } = {}): Board {
     const exists = fs.existsSync(file);
-    if (!exists && !opts.create) throw new InkboardError(`no board at ${file}`);
+    if (!exists && !opts.create) throw new InkslateError(`no board at ${file}`);
     if (!exists) fs.mkdirSync(path.dirname(file), { recursive: true });
     const db = new DatabaseSync(file);
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
@@ -110,7 +110,7 @@ export class Board {
         db.prepare('SELECT rev FROM head WHERE id = 1').get();
       } catch {
         db.close();
-        throw new InkboardError(`${file} is not an inkboard file`);
+        throw new InkslateError(`${file} is not an inkslate file`);
       }
     }
     return board;
@@ -248,14 +248,14 @@ export class Board {
 
   revision(rev: number): StoredRevision {
     const r = this.q('SELECT * FROM revisions WHERE rev = ?').get(rev) as Record<string, unknown> | undefined;
-    if (!r) throw new InkboardError(`no revision ${rev}; this board has revisions 1…${this.rev}`);
+    if (!r) throw new InkslateError(`no revision ${rev}; this board has revisions 1…${this.rev}`);
     return this.toRevision(r);
   }
 
   /** The document as it was after revision `rev` (0 = the empty board). */
   docAt(rev: number): Doc {
     const head = this.head();
-    if (!Number.isInteger(rev) || rev < 0 || rev > head.rev) throw new InkboardError(`no revision ${rev}; this board has revisions 0 (empty)…${head.rev}`);
+    if (!Number.isInteger(rev) || rev < 0 || rev > head.rev) throw new InkslateError(`no revision ${rev}; this board has revisions 0 (empty)…${head.rev}`);
     if (rev === head.rev) return head.doc;
     const snap = this.q('SELECT rev, doc FROM snapshots WHERE rev <= ? ORDER BY rev DESC LIMIT 1').get(rev) as { rev: number; doc: string } | undefined;
     let doc: Doc = snap ? (JSON.parse(snap.doc) as Doc) : emptyDoc();
@@ -291,7 +291,7 @@ export class Board {
       const redo = [...((head.rev > 0 ? this.revision(head.rev).meta : undefined)?.undo?.redo ?? [])];
       // Revisions that left the board looking the same (a change and its opposite) are stepped over.
       for (;;) {
-        if (cur <= 0) throw new InkboardError('nothing to undo: the board is at its first state');
+        if (cur <= 0) throw new InkslateError('nothing to undo: the board is at its first state');
         const target = this.canonical(cur - 1);
         redo.push(cur);
         const ops = diffDocs(head.doc, this.docAt(target));
@@ -312,7 +312,7 @@ export class Board {
       const redo = [...(undo?.redo ?? [])];
       for (;;) {
         const target = redo.pop();
-        if (target === undefined) throw new InkboardError('nothing to redo: redo only works right after undo');
+        if (target === undefined) throw new InkslateError('nothing to redo: redo only works right after undo');
         const ops = diffDocs(head.doc, this.docAt(target));
         if (!ops.length) continue;
         const res = this.commit(ops, { ...opts, message: opts.message || `redo rev ${target}`, meta: { undo: { ptr: target, redo } } });
@@ -323,9 +323,9 @@ export class Board {
 
   /** Store an image in the board file. Returns the `src` for an image shape and the pixel size. */
   putAsset(data: Buffer): { id: string; src: string; mime: string; w: number; h: number } {
-    if (data.length > MAX_ASSET_BYTES) throw new InkboardError(`image is too large (${(data.length / 1048576).toFixed(1)} MB; max ${MAX_ASSET_BYTES / 1048576} MB)`);
+    if (data.length > MAX_ASSET_BYTES) throw new InkslateError(`image is too large (${(data.length / 1048576).toFixed(1)} MB; max ${MAX_ASSET_BYTES / 1048576} MB)`);
     const probe = probeImage(data);
-    if (!probe) throw new InkboardError('not a supported image (PNG, JPEG, GIF, WebP or SVG)');
+    if (!probe) throw new InkslateError('not a supported image (PNG, JPEG, GIF, WebP or SVG)');
     const id = createHash('sha256').update(data).digest('hex').slice(0, 16);
     this.q('INSERT OR IGNORE INTO assets (id, mime, w, h, data, created) VALUES (?, ?, ?, ?, ?, ?)').run(id, probe.mime, probe.w, probe.h, data, new Date().toISOString());
     return { id, src: `asset:${id}`, ...probe };
@@ -349,11 +349,11 @@ export class Board {
 export class BoardDir {
   readonly dir: string;
   constructor(dir?: string) {
-    this.dir = path.resolve(dir || process.env.INKBOARD_DIR || path.join(os.homedir(), '.inkboard', 'boards'));
+    this.dir = path.resolve(dir || process.env.INKSLATE_DIR || path.join(os.homedir(), '.inkslate', 'boards'));
   }
 
   static checkId(id: string): string {
-    if (!BOARD_ID.test(id)) throw new InkboardError(`invalid board name ${JSON.stringify(id)}: use lowercase letters, digits, "-" and "_" (max 64)`);
+    if (!BOARD_ID.test(id)) throw new InkslateError(`invalid board name ${JSON.stringify(id)}: use lowercase letters, digits, "-" and "_" (max 64)`);
     return id;
   }
   file(id: string): string {
@@ -380,17 +380,17 @@ export class BoardDir {
   open(id: string): Board {
     if (!this.exists(id)) {
       const ids = this.ids();
-      throw new InkboardError(`no board named "${id}" in ${this.dir}. ${ids.length ? `Boards: ${ids.join(', ')}` : 'There are no boards yet'}. Create one with: inkboard new ${BOARD_ID.test(id) ? id : '<name>'}`);
+      throw new InkslateError(`no board named "${id}" in ${this.dir}. ${ids.length ? `Boards: ${ids.join(', ')}` : 'There are no boards yet'}. Create one with: inkslate new ${BOARD_ID.test(id) ? id : '<name>'}`);
     }
     return Board.open(this.file(id));
   }
   create(id?: string, title?: string): Board {
     id = id ? BoardDir.checkId(id) : `board-${randomUUID().slice(0, 6)}`;
-    if (this.exists(id)) throw new InkboardError(`a board named "${id}" already exists`);
+    if (this.exists(id)) throw new InkslateError(`a board named "${id}" already exists`);
     return Board.open(this.file(id), { create: true, title });
   }
   remove(id: string): void {
-    if (!this.exists(id)) throw new InkboardError(`no board named "${id}"`);
+    if (!this.exists(id)) throw new InkslateError(`no board named "${id}"`);
     fs.rmSync(this.file(id));
     fs.rmSync(this.file(id) + '-journal', { force: true });
   }

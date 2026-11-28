@@ -1,4 +1,4 @@
-// Copies the built web app into the server package so `inkboard serve` can serve it.
+// Copies the built web app into the server package so `inkslate serve` can serve it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,5 +10,5 @@ if (fs.existsSync(src)) {
   fs.cpSync(src, dst, { recursive: true });
   console.log('copied web app → packages/server/public');
 } else {
-  console.log('apps/web/dist not built; `inkboard serve` will run without the web UI');
+  console.log('apps/web/dist not built; `inkslate serve` will run without the web UI');
 }

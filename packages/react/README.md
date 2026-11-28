@@ -1,15 +1,15 @@
-# @inkboard/react
+# @inkslate/react
 
-The Inkboard whiteboard as a React component (React 18 or 19). It draws shapes with the same
+The Inkslate whiteboard as a React component (React 18 or 19). It draws shapes with the same
 renderer the server uses for agent screenshots, so what a person sees is what an agent sees.
 
 ```tsx
-import { Inkboard } from '@inkboard/react';
-import '@inkboard/react/style.css';
+import { Inkslate } from '@inkslate/react';
+import '@inkslate/react/style.css';
 
-// Live board on an inkboard server (people and agents edit together, with history):
+// Live board on an inkslate server (people and agents edit together, with history):
 <div style={{ height: 600 }}>
-  <Inkboard url="https://boards.example.com" board="roadmap" author="Bo" theme="light" />
+  <Inkslate url="https://boards.example.com" board="roadmap" author="Bo" theme="light" />
 </div>
 ```
 
@@ -40,4 +40,4 @@ Embedding notes:
   Ctrl+wheel or pinch zooms, space+drag pans, Ctrl+0 fits.
 
 Tests: `node apps/web/e2e/smoke.mjs` (local board) and `node apps/web/e2e/connected.mjs` (needs a server),
-both against the web app (`npm run dev -w @inkboard/web`).
+both against the web app (`npm run dev -w @inkslate/web`).

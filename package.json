@@ -1,5 +1,5 @@
 {
-  "name": "inkboard-monorepo",
+  "name": "inkslate-monorepo",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -11,7 +11,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "build": "npm run build -w @inkboard/core && npm run build -w @inkboard/react && npm run build -w @inkboard/web && npm run build -w inkboard",
+    "build": "npm run build -w @inkslate/core && npm run build -w @inkslate/react && npm run build -w @inkslate/web && npm run build -w inkslate",
     "test": "vitest run",
     "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/react --noEmit && tsc -p packages/server --noEmit && tsc -p apps/web --noEmit",
     "fonts": "node scripts/build-fonts.mjs",

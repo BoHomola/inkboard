@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  InkboardError, applyOps, describeDoc, diffDocs, docBounds, formatDiff, formatHistory, groupRevisions, moveOps, renderSvg, shapeBox, summarizeOps,
+  InkslateError, applyOps, describeDoc, diffDocs, docBounds, formatDiff, formatHistory, groupRevisions, moveOps, renderSvg, shapeBox, summarizeOps,
   type Box, type Doc, type OpInput, type Shape,
-} from '@inkboard/core';
+} from '@inkslate/core';
 import { HELP, HELP_HTTP, HELP_OPS } from './help.js';
 import { renderPng } from './png.js';
 import { BOARD_EXT, Board, BoardDir, type Author } from './storage.js';
@@ -42,7 +42,7 @@ export function parseArgs(argv: string[]): Args {
       }
       if (val === undefined) {
         const next = argv[i + 1];
-        if (next === undefined || /^--[a-zA-Z]/.test(next) || /^-[a-zA-Z]$/.test(next)) throw new InkboardError(`--${key} needs a value`);
+        if (next === undefined || /^--[a-zA-Z]/.test(next) || /^-[a-zA-Z]$/.test(next)) throw new InkslateError(`--${key} needs a value`);
         val = argv[++i];
       }
       out.flags[key] = val;
@@ -65,9 +65,9 @@ function propsFromFlags(flags: Args['flags']): Record<string, unknown> {
   const props: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(flags)) {
     if (!SHAPE_FLAGS.has(k)) continue;
-    if (v === true) throw new InkboardError(`--${k} needs a value`);
+    if (v === true) throw new InkslateError(`--${k} needs a value`);
     if (NUMERIC.has(k)) {
-      if (v.trim() === '' || !Number.isFinite(Number(v))) throw new InkboardError(`--${k} must be a number, got "${v}"`);
+      if (v.trim() === '' || !Number.isFinite(Number(v))) throw new InkslateError(`--${k} must be a number, got "${v}"`);
       props[k] = Number(v);
     } else if (k === 'wrap') props[k] = v === 'none' || v === '0' ? null : Number(v);
     else if (k === 'from' || k === 'to') props[k] = endArg(v);
@@ -86,7 +86,7 @@ function out(text: string): void {
 }
 
 function intArg(v: string | true | undefined, name: string): number {
-  if (v === undefined || v === true || !/^\d+$/.test(v)) throw new InkboardError(`${name} must be a revision number${v === undefined ? '' : `, got "${String(v)}"`}`);
+  if (v === undefined || v === true || !/^\d+$/.test(v)) throw new InkslateError(`${name} must be a revision number${v === undefined ? '' : `, got "${String(v)}"`}`);
   return Number(v);
 }
 
@@ -99,12 +99,12 @@ async function readStdin(): Promise<string> {
 function place(doc: Doc, shape: Record<string, unknown>, flags: Args['flags']): void {
   const rel = (['right-of', 'left-of', 'below', 'above'] as const).find((k) => flags[k] !== undefined);
   if (!rel) return;
-  if (shape.type === 'arrow') throw new InkboardError(`--${rel} does not apply to arrows; use --from and --to`);
+  if (shape.type === 'arrow') throw new InkslateError(`--${rel} does not apply to arrows; use --from and --to`);
   const refId = String(flags[rel]);
   const ref = doc.shapes[refId];
-  if (!ref) throw new InkboardError(`--${rel}: no shape with id "${refId}". Existing ids: ${Object.keys(doc.shapes).slice(0, 10).join(', ') || '(none)'}`);
+  if (!ref) throw new InkslateError(`--${rel}: no shape with id "${refId}". Existing ids: ${Object.keys(doc.shapes).slice(0, 10).join(', ') || '(none)'}`);
   const gap = flags.gap === undefined ? 40 : Number(flags.gap);
-  if (!Number.isFinite(gap)) throw new InkboardError('--gap must be a number');
+  if (!Number.isFinite(gap)) throw new InkslateError('--gap must be a number');
   const rb = shapeBox(ref, doc);
   // Build the shape once at the origin to learn its size.
   const probe = applyOps(doc, [{ op: 'create', shape: { ...shape, id: 'probe.tmp', x: 0, y: 0 } as never }]).doc.shapes['probe.tmp'] as Exclude<Shape, { type: 'arrow' }>;
@@ -124,8 +124,8 @@ export async function main(argv: string[]): Promise<void> {
   try {
     await run(argv);
   } catch (e) {
-    if (e instanceof InkboardError || e instanceof SyntaxError) {
-      process.stderr.write(`inkboard: ${e.message}\n`);
+    if (e instanceof InkslateError || e instanceof SyntaxError) {
+      process.stderr.write(`inkslate: ${e.message}\n`);
       process.exitCode = 1;
     } else throw e;
   }
@@ -137,29 +137,29 @@ async function run(argv: string[]): Promise<void> {
   const cmd = args._.shift() ?? 'help';
   const json = flags.json === true;
 
-  if (flags.version) return out('inkboard 0.1.0');
+  if (flags.version) return out('inkslate 0.1.0');
   if (cmd === 'help' || flags.help) {
     const topic = cmd === 'help' ? args._[0] : undefined;
     return out(topic === 'ops' || topic === 'shapes' || topic === 'batch' ? HELP_OPS : topic === 'http' || topic === 'api' ? HELP_HTTP : HELP);
   }
   for (const k of Object.keys(flags)) {
-    if (!KNOWN_FLAGS.has(k)) throw new InkboardError(`unknown flag --${k}. See: inkboard help`);
+    if (!KNOWN_FLAGS.has(k)) throw new InkslateError(`unknown flag --${k}. See: inkslate help`);
   }
 
   const dir = new BoardDir(typeof flags.dir === 'string' ? flags.dir : undefined);
   const by: Author & { message: string } = {
-    author: typeof flags.author === 'string' ? flags.author : process.env.INKBOARD_AUTHOR || 'agent',
-    kind: flags.human || process.env.INKBOARD_KIND === 'human' ? 'human' : 'agent',
+    author: typeof flags.author === 'string' ? flags.author : process.env.INKSLATE_AUTHOR || 'agent',
+    kind: flags.human || process.env.INKSLATE_KIND === 'human' ? 'human' : 'agent',
     message: typeof flags.message === 'string' ? flags.message : '',
   };
 
-  const boardFlag = typeof flags.board === 'string' ? flags.board : process.env.INKBOARD_BOARD;
+  const boardFlag = typeof flags.board === 'string' ? flags.board : process.env.INKSLATE_BOARD;
   const isFile = (n: string) => n.includes('/') || n.endsWith(BOARD_EXT);
   const open = (): Board => {
     if (boardFlag) return isFile(boardFlag) ? Board.open(path.resolve(boardFlag)) : dir.open(boardFlag);
     const ids = dir.ids();
     if (ids.length === 1) return dir.open(ids[0]);
-    throw new InkboardError(ids.length ? `which board? Use -b <name>. Boards: ${ids.join(', ')}` : `there are no boards yet in ${dir.dir}. Create one with: inkboard new <name>`);
+    throw new InkslateError(ids.length ? `which board? Use -b <name>. Boards: ${ids.join(', ')}` : `there are no boards yet in ${dir.dir}. Create one with: inkslate new <name>`);
   };
   const done = (board: Board, r: { rev: number | null; head: number; summary: string; applied?: unknown[] }, extra: Record<string, unknown> = {}): void => {
     if (json) out(JSON.stringify({ board: board.id, rev: r.rev, head: r.head, summary: r.summary, ...extra }));
@@ -170,7 +170,7 @@ async function run(argv: string[]): Promise<void> {
     case 'boards': {
       const list = dir.list();
       if (json) return out(JSON.stringify(list));
-      if (!list.length) return out(`no boards in ${dir.dir}. Create one with: inkboard new <name>`);
+      if (!list.length) return out(`no boards in ${dir.dir}. Create one with: inkslate new <name>`);
       const w = Math.max(...list.map((b) => b.id.length));
       return out(list.map((b) => `${b.id.padEnd(w)}  rev ${String(b.rev).padEnd(4)} ${String(b.shapes).padStart(3)} shapes  ${b.updated.slice(0, 16).replace('T', ' ')}Z${b.title !== b.id ? `  ${JSON.stringify(b.title)}` : ''}`).join('\n'));
     }
@@ -183,8 +183,8 @@ async function run(argv: string[]): Promise<void> {
     }
     case 'rm-board': {
       const name = args._[0];
-      if (!name) throw new InkboardError('usage: inkboard rm-board <name> --yes');
-      if (!flags.yes) throw new InkboardError(`this deletes board "${name}" and its whole history. Repeat with --yes to confirm`);
+      if (!name) throw new InkslateError('usage: inkslate rm-board <name> --yes');
+      if (!flags.yes) throw new InkslateError(`this deletes board "${name}" and its whole history. Repeat with --yes to confirm`);
       dir.remove(name);
       return out(`deleted board "${name}"`);
     }
@@ -192,7 +192,7 @@ async function run(argv: string[]): Promise<void> {
       const { createServer } = await import('./server.js');
       const s = createServer({ dir: dir.dir, port: flags.port ? Number(flags.port) : undefined, host: typeof flags.host === 'string' ? flags.host : undefined, cors: typeof flags.cors === 'string' ? flags.cors : undefined });
       const a = await s.listen();
-      out(`inkboard serving ${dir.dir}\n  http://${a.host}:${a.port}`);
+      out(`inkslate serving ${dir.dir}\n  http://${a.host}:${a.port}`);
       const stop = () => void s.close().then(() => process.exit(0));
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
@@ -200,7 +200,7 @@ async function run(argv: string[]): Promise<void> {
     }
     case 'mcp': {
       const { runMcp } = await import('./mcp.js');
-      return runMcp({ dir: dir.dir, author: typeof flags.author === 'string' ? flags.author : process.env.INKBOARD_AUTHOR });
+      return runMcp({ dir: dir.dir, author: typeof flags.author === 'string' ? flags.author : process.env.INKSLATE_AUTHOR });
     }
   }
 
@@ -210,7 +210,7 @@ async function run(argv: string[]): Promise<void> {
     const revFlag = flags.rev !== undefined ? intArg(flags.rev, '--rev') : undefined;
     const at = revFlag !== undefined ? { rev: revFlag, doc: board.docAt(revFlag) } : head;
     const needIds = (usage: string): string[] => {
-      if (!args._.length) throw new InkboardError(`usage: inkboard ${usage}`);
+      if (!args._.length) throw new InkslateError(`usage: inkslate ${usage}`);
       return args._;
     };
 
@@ -218,19 +218,19 @@ async function run(argv: string[]): Promise<void> {
       case 'ls':
       case 'list':
       case 'describe': {
-        for (const id of args._) if (!at.doc.shapes[id]) throw new InkboardError(`no shape with id "${id}". Run "inkboard ls" without ids to see all`);
+        for (const id of args._) if (!at.doc.shapes[id]) throw new InkslateError(`no shape with id "${id}". Run "inkslate ls" without ids to see all`);
         if (json) return out(JSON.stringify({ board: board.id, title: board.title, rev: at.rev, shapes: Object.values(at.doc.shapes).filter((s) => !args._.length || args._.includes(s.id)) }));
         return out(describeDoc(at.doc, { title: board.title, rev: at.rev, only: args._.length ? args._ : undefined }));
       }
       case 'get': {
         const [id] = needIds('get <id>');
         const s = at.doc.shapes[id];
-        if (!s) throw new InkboardError(`no shape with id "${id}". See: inkboard ls`);
+        if (!s) throw new InkslateError(`no shape with id "${id}". See: inkslate ls`);
         return out(JSON.stringify(s, null, 2));
       }
       case 'add': {
         let type = args._.shift();
-        if (!type) throw new InkboardError('usage: inkboard add <rect|ellipse|diamond|note|text|arrow|line|draw|image> [text] [--flags]');
+        if (!type) throw new InkslateError('usage: inkslate add <rect|ellipse|diamond|note|text|arrow|line|draw|image> [text] [--flags]');
         const props = propsFromFlags(flags);
         delete props.type;
         if (type === 'line') {
@@ -243,11 +243,11 @@ async function run(argv: string[]): Promise<void> {
         if (typeof flags.id === 'string') shape.id = flags.id;
         if (type === 'image') {
           const source = args._.shift() ?? (props.src as string | undefined);
-          if (!source) throw new InkboardError('usage: inkboard add image <file|url> [--x --y --w --alt "what it shows"]');
+          if (!source) throw new InkslateError('usage: inkslate add image <file|url> [--x --y --w --alt "what it shows"]');
           let natural: { w: number; h: number } | null = null;
           if (/^(https?:|data:image\/|asset:)/.test(source)) shape.src = source;
           else {
-            if (!fs.existsSync(source)) throw new InkboardError(`no such file: ${source}`);
+            if (!fs.existsSync(source)) throw new InkslateError(`no such file: ${source}`);
             const a = board.putAsset(fs.readFileSync(source));
             shape.src = a.src;
             natural = a;
@@ -277,19 +277,19 @@ async function run(argv: string[]): Promise<void> {
       case 'update': {
         const ids = needIds('set <id…> --prop value …');
         const props = propsFromFlags(flags);
-        if (!Object.keys(props).length) throw new InkboardError('nothing to set: give at least one property, e.g. --color red --text "New label"');
+        if (!Object.keys(props).length) throw new InkslateError('nothing to set: give at least one property, e.g. --color red --text "New label"');
         return done(board, board.commit(ids.map((id) => ({ op: 'update', id, props })), by));
       }
       case 'move': {
         const ids = needIds('move <id…> --dx N --dy N   (or --x N --y N)');
-        if (flags.dx === undefined && flags.dy === undefined && flags.x === undefined && flags.y === undefined) throw new InkboardError('move needs --dx/--dy (a distance) or --x/--y (a position)');
+        if (flags.dx === undefined && flags.dy === undefined && flags.x === undefined && flags.y === undefined) throw new InkslateError('move needs --dx/--dy (a distance) or --x/--y (a position)');
         const dx0 = flags.dx !== undefined ? Number(flags.dx) : 0;
         const dy0 = flags.dy !== undefined ? Number(flags.dy) : 0;
         const tx = flags.x !== undefined ? Number(flags.x) : null;
         const ty = flags.y !== undefined ? Number(flags.y) : null;
-        if (![dx0, dy0, tx ?? 0, ty ?? 0].every(Number.isFinite)) throw new InkboardError('move distances and positions must be numbers');
+        if (![dx0, dy0, tx ?? 0, ty ?? 0].every(Number.isFinite)) throw new InkslateError('move distances and positions must be numbers');
         return done(board, board.commit((h) => {
-          for (const id of ids) if (!h.doc.shapes[id]) throw new InkboardError(`no shape with id "${id}". See: inkboard ls`);
+          for (const id of ids) if (!h.doc.shapes[id]) throw new InkslateError(`no shape with id "${id}". See: inkslate ls`);
           const b = docBounds(h.doc, ids)!;
           return moveOps(h.doc, ids, tx != null ? tx - b.x : dx0, ty != null ? ty - b.y : dy0);
         }, by));
@@ -316,10 +316,10 @@ async function run(argv: string[]): Promise<void> {
         try {
           data = JSON.parse(src);
         } catch (e) {
-          throw new InkboardError(`batch input is not valid JSON: ${(e as Error).message}. See: inkboard help ops`);
+          throw new InkslateError(`batch input is not valid JSON: ${(e as Error).message}. See: inkslate help ops`);
         }
         const ops = Array.isArray(data) ? data : (data as { ops?: unknown } | null)?.ops;
-        if (!Array.isArray(ops)) throw new InkboardError('batch input must be a JSON list of ops, or {"ops": [...], "message": "…"}. See: inkboard help ops');
+        if (!Array.isArray(ops)) throw new InkslateError('batch input must be a JSON list of ops, or {"ops": [...], "message": "…"}. See: inkslate help ops');
         const message = by.message || (!Array.isArray(data) && typeof (data as { message?: unknown }).message === 'string' ? (data as { message: string }).message : '');
         const r = board.commit(ops as OpInput[], { ...by, message });
         return done(board, r, { ids: r.applied.flatMap((o) => (o.op === 'create' ? [o.shape.id] : [])) });
@@ -337,11 +337,11 @@ async function run(argv: string[]): Promise<void> {
           background: flags.transparent ? (false as const) : undefined,
           resolveAsset: board.resolveAsset,
         };
-        if (ro.scale !== undefined && !(ro.scale > 0)) throw new InkboardError('--scale must be a positive number');
-        if (ro.only) for (const id of ro.only) if (!at.doc.shapes[id]) throw new InkboardError(`--only: no shape with id "${id}"`);
+        if (ro.scale !== undefined && !(ro.scale > 0)) throw new InkslateError('--scale must be a positive number');
+        if (ro.only) for (const id of ro.only) if (!at.doc.shapes[id]) throw new InkslateError(`--only: no shape with id "${id}"`);
         fs.mkdirSync(path.dirname(file), { recursive: true });
         if (ext === '.json') {
-          fs.writeFileSync(file, JSON.stringify({ inkboard: 1, title: board.title, rev: at.rev, doc: at.doc }, null, 2));
+          fs.writeFileSync(file, JSON.stringify({ inkslate: 1, title: board.title, rev: at.rev, doc: at.doc }, null, 2));
           return out(json ? JSON.stringify({ file, rev: at.rev }) : `wrote ${file} · rev ${at.rev}`);
         }
         let width: number, height: number, bounds: Box;
@@ -353,14 +353,14 @@ async function run(argv: string[]): Promise<void> {
           const r = renderPng(at.doc, ro);
           fs.writeFileSync(file, r.png);
           ({ width, height, bounds } = r);
-        } else throw new InkboardError(`cannot write "${path.basename(file)}": use a .png, .svg or .json file name`);
+        } else throw new InkslateError(`cannot write "${path.basename(file)}": use a .png, .svg or .json file name`);
         const count = ro.only ? ro.only.length : Object.keys(at.doc.shapes).length;
         return out(json ? JSON.stringify({ file, width, height, rev: at.rev, bounds, shapes: count }) : `wrote ${file} · ${width}×${height} px · rev ${at.rev} · ${count} shape${count === 1 ? '' : 's'} · shows ${boundsText(bounds)}`);
       }
       case 'log':
       case 'history': {
         const limit = flags.limit !== undefined ? Number(flags.limit) : 30;
-        if (!(limit > 0)) throw new InkboardError('--limit must be a positive number');
+        if (!(limit > 0)) throw new InkslateError('--limit must be a positive number');
         const groups = groupRevisions(board.revisions({ limit: flags.all ? limit : limit * 20 }), flags.all ? -1 : undefined).slice(-limit);
         if (json) return out(JSON.stringify({ board: board.id, head: head.rev, entries: groups }));
         return out(`Board ${JSON.stringify(board.title)} · now at rev ${head.rev}\n${formatHistory(groups)}`);
@@ -393,7 +393,7 @@ async function run(argv: string[]): Promise<void> {
         return out(`rev ${r.rev ?? r.head} · ${cmd === 'undo' ? 'undid' : 'redid'}: board is back to the state of rev ${r.to} · ${r.summary}`);
       }
       default:
-        throw new InkboardError(`unknown command "${cmd}". See: inkboard help`);
+        throw new InkslateError(`unknown command "${cmd}". See: inkslate help`);
     }
   } finally {
     board.close();

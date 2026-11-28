@@ -4,30 +4,30 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
-import { BoardStore, applyOps, emptyDoc, renderSvg } from '@inkboard/core';
+import { BoardStore, applyOps, emptyDoc, renderSvg } from '@inkslate/core';
 import { parseArgs } from '../src/cli-main.js';
 import { createServer } from '../src/server.js';
 import { Board } from '../src/storage.js';
 
 const run = promisify(execFile);
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'inkboard-regress-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'inkslate-regress-'));
 const by = { author: 'tester', kind: 'agent' as const };
 const cli = path.resolve(__dirname, '../dist/cli.js');
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 describe('review regressions', () => {
   it.skipIf(!fs.existsSync(cli))('parallel CLI moves all count', async () => {
-    const env = { ...process.env, INKBOARD_DIR: tmp };
+    const env = { ...process.env, INKSLATE_DIR: tmp };
     await run('node', [cli, 'new', 'par'], { env });
     await run('node', [cli, '-b', 'par', 'add', 'rect', '--x', '0', '--y', '0'], { env });
     await Promise.all(Array.from({ length: 16 }, () => run('node', [cli, '-b', 'par', 'move', 'rect1', '--dx', '1'], { env })));
-    const b = Board.open(path.join(tmp, 'par.inkboard'));
+    const b = Board.open(path.join(tmp, 'par.inkslate'));
     expect((b.head().doc.shapes.rect1 as { x: number }).x).toBe(16);
     b.close();
   }, 20000);
 
   it('undo steps over revisions that changed nothing visible', () => {
-    const b = Board.open(path.join(tmp, 'u.inkboard'), { create: true });
+    const b = Board.open(path.join(tmp, 'u.inkslate'), { create: true });
     b.commit([{ op: 'create', shape: { type: 'rect', text: 'A' } }], by);
     b.commit([{ op: 'update', id: 'rect1', props: { text: 'B' } }, { op: 'update', id: 'rect1', props: { text: 'A' } }], by);
     expect(b.undo(by).to).toBe(0);
@@ -39,7 +39,7 @@ describe('review regressions', () => {
   });
 
   it('restore brings back bindings when an id was reused by another kind of shape', () => {
-    const b = Board.open(path.join(tmp, 'r.inkboard'), { create: true });
+    const b = Board.open(path.join(tmp, 'r.inkslate'), { create: true });
     b.commit([{ op: 'create', shape: { type: 'rect', id: 'target' } }], by);
     b.commit([{ op: 'create', shape: { type: 'arrow', from: { x: -200, y: 0 }, to: 'target' } }], by);
     const want = b.head().doc;

@@ -2,7 +2,7 @@ import {
   BoardStore, FONT_FAMILY, arrowLabelBox, inkPath, inkWidth, FONT_PX, SHAPE_PROPS, THEMES, applyOps, boundShape, boxCenter, connectBoard, docBounds, hitTest, labelWidth, layoutText,
   moveOps, noteColor, r2, randomId, resolveArrow, shapeBox, shapeSvg, shapesInBox, sortedShapes, strokeColor, strokePath, textOn, STROKE_WIDTH,
   type ArrowEnd, type ArrowShape, type BoardConnection, type Box, type BoxShape, type Doc, type OpInput, type Point, type Shape, type ShapeInput, type ThemeName,
-} from '@inkboard/core';
+} from '@inkslate/core';
 import {
   forwardRef, memo, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type CSSProperties, type PointerEvent as RPointerEvent, type ReactElement,
@@ -10,12 +10,12 @@ import {
 import { ActionBar, Banner, HistoryPanel, StylePanel, ToolRail, ZoomBar, type StyleState, type Tool } from './panels.js';
 import { CLIP_MARK, download, exportPngBlob, exportSvgString, fileToEmbeddedImage, simplify } from './util.js';
 
-export interface InkboardProps {
+export interface InkslateProps {
   /** A local, in-memory board. Ignored when `connection` or `url` is given. */
   store?: BoardStore;
   /** A live board from `connectBoard()`. The caller owns it (and closes it). */
   connection?: BoardConnection;
-  /** Convenience: base URL of an inkboard server. With `board`, the component connects and disconnects itself. */
+  /** Convenience: base URL of an inkslate server. With `board`, the component connects and disconnects itself. */
   url?: string;
   /** Board id on the server (with `url`). */
   board?: string;
@@ -34,8 +34,8 @@ export interface InkboardProps {
   autoFocus?: boolean;
 }
 
-/** What the `ref` of `<Inkboard>` gives you. */
-export interface InkboardHandle {
+/** What the `ref` of `<Inkslate>` gives you. */
+export interface InkslateHandle {
   /** The store behind the board (document, commit, undo). */
   readonly store: BoardStore;
   zoomToFit(): void;
@@ -101,12 +101,12 @@ const ShapeView = memo(
  * The whiteboard. Fills its container; give the container a size.
  *
  * ```tsx
- * import { Inkboard } from '@inkboard/react';
- * import '@inkboard/react/style.css';
- * <div style={{ height: 600 }}><Inkboard url="https://boards.example.com" board="roadmap" author="Bo" /></div>
+ * import { Inkslate } from '@inkslate/react';
+ * import '@inkslate/react/style.css';
+ * <div style={{ height: 600 }}><Inkslate url="https://boards.example.com" board="roadmap" author="Bo" /></div>
  * ```
  */
-export const Inkboard = forwardRef<InkboardHandle, InkboardProps>(function Inkboard(props, ref): ReactElement {
+export const Inkslate = forwardRef<InkslateHandle, InkslateProps>(function Inkslate(props, ref): ReactElement {
   const theme: ThemeName = props.theme ?? 'light';
   const pal = THEMES[theme];
 

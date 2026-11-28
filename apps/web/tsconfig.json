@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "rootDir": "../..", "noEmit": true, "types": ["vite/client"], "paths": { "@inkboard/core": ["../../packages/core/src/index.ts"], "@inkboard/react": ["../../packages/react/src/index.ts"] } }, "include": ["src"] }
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "rootDir": "../..", "noEmit": true, "types": ["vite/client"], "paths": { "@inkslate/core": ["../../packages/core/src/index.ts"], "@inkslate/react": ["../../packages/react/src/index.ts"] } }, "include": ["src"] }

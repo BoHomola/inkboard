@@ -1,5 +1,5 @@
-import { BoardStore, connectBoard, type BoardConnection } from '@inkboard/core';
-import { Inkboard, type InkboardHandle } from '@inkboard/react';
+import { BoardStore, connectBoard, type BoardConnection } from '@inkslate/core';
+import { Inkslate, type InkslateHandle } from '@inkslate/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react';
 
 interface BoardInfo {
@@ -94,7 +94,7 @@ function BoardList(): ReactElement {
         <button type="submit">Create board</button>
       </form>
       {error && <p className="app-error">Could not reach the server: {error}</p>}
-      {boards && !boards.length && <p className="app-hint">No boards yet. Create one above, or let an agent do it: <code>inkboard new my-board</code></p>}
+      {boards && !boards.length && <p className="app-hint">No boards yet. Create one above, or let an agent do it: <code>inkslate new my-board</code></p>}
       <ul>
         {boards?.map((b) => (
           <li key={b.id}>
@@ -119,10 +119,10 @@ function BoardList(): ReactElement {
 
 function BoardView({ id, theme }: { id: string; theme: 'light' | 'dark' }): ReactElement {
   // Who edits: ?author=… in the URL (a host app sets it), else whatever was used last, else "guest".
-  const [author] = useState(() => new URLSearchParams(location.search).get('author') ?? new URLSearchParams(location.hash.split('?')[1] ?? '').get('author') ?? recall('inkboard-author') ?? 'guest');
+  const [author] = useState(() => new URLSearchParams(location.search).get('author') ?? new URLSearchParams(location.hash.split('?')[1] ?? '').get('author') ?? recall('inkslate-author') ?? 'guest');
   const [conn, setConn] = useState<BoardConnection | null>(null);
   const [title, setTitle] = useState(id);
-  const handle = useRef<InkboardHandle>(null);
+  const handle = useRef<InkslateHandle>(null);
   const local = id === 'local';
   const localStore = useMemo(() => new BoardStore(), []);
   useEffect(() => {
@@ -149,10 +149,10 @@ function BoardView({ id, theme }: { id: string; theme: 'light' | 'dark' }): Reac
   }, [conn]);
   useEffect(() => {
     document.title = title;
-    (window as unknown as Record<string, unknown>).__inkboard = { get store() { return conn?.store ?? localStore; }, connection: conn, handle };
+    (window as unknown as Record<string, unknown>).__inkslate = { get store() { return conn?.store ?? localStore; }, connection: conn, handle };
   }, [title, conn, localStore]);
 
-  return <div className="app-board">{local ? <Inkboard ref={handle} store={localStore} theme={theme} autoFocus /> : conn ? <Inkboard ref={handle} connection={conn} theme={theme} autoFocus /> : null}</div>;
+  return <div className="app-board">{local ? <Inkslate ref={handle} store={localStore} theme={theme} autoFocus /> : conn ? <Inkslate ref={handle} connection={conn} theme={theme} autoFocus /> : null}</div>;
 }
 
 export function App(): ReactElement {

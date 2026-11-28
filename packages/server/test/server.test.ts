@@ -5,16 +5,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseArgs } from '../src/cli-main.js';
 import { callTool } from '../src/mcp.js';
 import { renderPng } from '../src/png.js';
-import { createServer, type InkboardServer } from '../src/server.js';
+import { createServer, type InkslateServer } from '../src/server.js';
 import { Board, BoardDir } from '../src/storage.js';
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'inkboard-test-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'inkslate-test-'));
 const by = { author: 'tester', kind: 'agent' as const };
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 describe('Board (one SQLite file)', () => {
   it('records revisions and rebuilds any of them', () => {
-    const b = Board.open(path.join(tmp, 'a.inkboard'), { create: true });
+    const b = Board.open(path.join(tmp, 'a.inkslate'), { create: true });
     for (let i = 0; i < 60; i++) b.commit([{ op: 'create', shape: { type: 'rect', text: `n${i}`, x: i * 10, y: 0 } }], by);
     expect(b.rev).toBe(60);
     expect(Object.keys(b.docAt(0).shapes)).toHaveLength(0);
@@ -24,13 +24,13 @@ describe('Board (one SQLite file)', () => {
     expect(() => b.docAt(61)).toThrow(/no revision 61/);
     expect(b.revision(3).summary).toBe('added rect "n2" (rect3)');
     b.close();
-    const again = Board.open(path.join(tmp, 'a.inkboard'));
+    const again = Board.open(path.join(tmp, 'a.inkslate'));
     expect(again.head().rev).toBe(60);
     again.close();
   });
 
   it('never reuses ids and is atomic', () => {
-    const b = Board.open(path.join(tmp, 'b.inkboard'), { create: true });
+    const b = Board.open(path.join(tmp, 'b.inkslate'), { create: true });
     b.commit([{ op: 'create', shape: { type: 'rect' } }, { op: 'create', shape: { type: 'rect' } }], by);
     b.commit([{ op: 'delete', id: 'rect2' }], by);
     const r = b.commit([{ op: 'create', shape: { type: 'rect' } }], by);
@@ -47,7 +47,7 @@ describe('Board (one SQLite file)', () => {
   });
 
   it('undo, redo and restore are new revisions with linear-editor semantics', () => {
-    const b = Board.open(path.join(tmp, 'c.inkboard'), { create: true });
+    const b = Board.open(path.join(tmp, 'c.inkslate'), { create: true });
     const texts = () => Object.values(b.head().doc.shapes).map((s) => (s as { text: string }).text).sort().join('');
     for (const t of ['a', 'b', 'c']) b.commit([{ op: 'create', shape: { type: 'rect', text: t } }], by);
     expect(b.undo(by).to).toBe(2);
@@ -73,7 +73,7 @@ describe('Board (one SQLite file)', () => {
   });
 
   it('two processes can write the same file', () => {
-    const file = path.join(tmp, 'd.inkboard');
+    const file = path.join(tmp, 'd.inkslate');
     const a = Board.open(file, { create: true });
     const b = Board.open(file);
     a.commit([{ op: 'create', shape: { type: 'rect' } }], by);
@@ -85,7 +85,7 @@ describe('Board (one SQLite file)', () => {
   });
 
   it('stores images and renders them headlessly', () => {
-    const b = Board.open(path.join(tmp, 'e.inkboard'), { create: true });
+    const b = Board.open(path.join(tmp, 'e.inkslate'), { create: true });
     b.commit([{ op: 'create', shape: { type: 'rect', text: 'Příliš žluťoučký', fill: 'solid', color: 'blue' } }], by);
     const first = renderPng(b.head().doc);
     expect(first.png.subarray(1, 4).toString()).toBe('PNG');
@@ -100,7 +100,7 @@ describe('Board (one SQLite file)', () => {
 });
 
 describe('HTTP server', () => {
-  let s: InkboardServer;
+  let s: InkslateServer;
   let base: string;
   beforeAll(async () => {
     s = createServer({ dir: path.join(tmp, 'served'), port: 0, publicDir: null, pollMs: 40 });
@@ -146,7 +146,7 @@ describe('HTTP server', () => {
     await until(/event: hello/);
     await post(`${base}/web/commit`, { ops: [{ op: 'create', shape: { type: 'note', text: 'http' } }], commitId: 'abc' });
     await until(/"commitId":"abc"/);
-    const other = Board.open(path.join(tmp, 'served', 'web.inkboard'));
+    const other = Board.open(path.join(tmp, 'served', 'web.inkslate'));
     other.commit([{ op: 'create', shape: { type: 'text', text: 'from the cli' } }], by);
     other.close();
     await until(/from the cli/);

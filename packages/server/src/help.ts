@@ -1,15 +1,15 @@
-export const HELP = `inkboard — a whiteboard you (an agent or a person) can draw on, look at and rewind.
+export const HELP = `inkslate — a whiteboard you (an agent or a person) can draw on, look at and rewind.
 
-A board is one file with its full history. People edit it in the browser (inkboard serve),
+A board is one file with its full history. People edit it in the browser (inkslate serve),
 agents with these commands; both see each other's changes live.
 
-USAGE  inkboard [-b <board>] <command> [args] [--flags]
+USAGE  inkslate [-b <board>] <command> [args] [--flags]
 
-  -b, --board <name|file>   board to use (or env INKBOARD_BOARD; optional when only one exists)
+  -b, --board <name|file>   board to use (or env INKSLATE_BOARD; optional when only one exists)
   -m, --message <text>      say why: shown in the history
-      --author <name>       who you are in the history (or env INKBOARD_AUTHOR; default "agent")
+      --author <name>       who you are in the history (or env INKSLATE_AUTHOR; default "agent")
       --json                machine-readable output
-      --dir <path>          where boards live (or env INKBOARD_DIR; default ~/.inkboard/boards)
+      --dir <path>          where boards live (or env INKSLATE_DIR; default ~/.inkslate/boards)
 
 BOARDS
   boards                    list boards
@@ -39,7 +39,7 @@ DRAW  (every command is one revision; ids are printed so you can refer to them)
   move <id…> --dx N --dy N         move by a distance   (or --x N --y N: move to a position)
   front <id…> | back <id…>         stacking order
   rm <id…>                         delete shapes        clear: delete everything
-  batch [file.json|-]              apply a JSON list of ops in one revision (see: inkboard help ops)
+  batch [file.json|-]              apply a JSON list of ops in one revision (see: inkslate help ops)
 
 HISTORY  (nothing is ever lost; restore and undo add new revisions)
   log [--limit N] [--all]   history, newest first; bursts of edits by one author are grouped
@@ -59,17 +59,17 @@ VALUES
   Coordinates: x grows right, y grows down; --x/--y are a shape's top-left corner. Text: "\\n" starts a new line.
 
 TYPICAL LOOP
-  inkboard new plan
-  inkboard add rect "Collect ideas" --color blue --fill tint
-  inkboard add rect "Build" --right-of rect1 --gap 80
-  inkboard add arrow --from rect1 --to rect2 "then"
-  inkboard shot --ids          # then open the PNG and check your work
-  inkboard log
+  inkslate new plan
+  inkslate add rect "Collect ideas" --color blue --fill tint
+  inkslate add rect "Build" --right-of rect1 --gap 80
+  inkslate add arrow --from rect1 --to rect2 "then"
+  inkslate shot --ids          # then open the PNG and check your work
+  inkslate log
 
-More: inkboard help ops | inkboard help http
+More: inkslate help ops | inkslate help http
 `;
 
-export const HELP_OPS = `OPS — the JSON form of every change (for "inkboard batch", the HTTP API and MCP board_edit)
+export const HELP_OPS = `OPS — the JSON form of every change (for "inkslate batch", the HTTP API and MCP board_edit)
 
   {"op": "create", "shape": {"type": "rect", "x": 0, "y": 0, "text": "Hi", "color": "blue"}}
   {"op": "update", "id": "rect1", "props": {"x": 200, "fill": "tint"}}
@@ -93,7 +93,7 @@ SHAPES AND THEIR PROPERTIES
   every shape: id, z (stacking order)
 `;
 
-export const HELP_HTTP = `HTTP API (inkboard serve) — JSON unless noted; :b is the board name
+export const HELP_HTTP = `HTTP API (inkslate serve) — JSON unless noted; :b is the board name
 
   GET    /api/boards                         list            POST /api/boards {id?, title?}   create
   GET    /api/boards/:b                      {id, title, rev, doc}       DELETE /api/boards/:b

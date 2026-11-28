@@ -7,14 +7,14 @@ import {
 } from './types.js';
 
 /** A problem with what the caller asked for. The message says what to do instead. */
-export class InkboardError extends Error {
+export class InkslateError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'InkboardError';
+    this.name = 'InkslateError';
   }
 }
 const fail = (msg: string): never => {
-  throw new InkboardError(msg);
+  throw new InkslateError(msg);
 };
 
 const MAX_TEXT = 20000;
@@ -96,7 +96,7 @@ function points(v: unknown): number[] {
 const ID_RE = /^[A-Za-z0-9][\w.-]{0,63}$/;
 export const isValidId = (id: unknown): id is string => typeof id === 'string' && ID_RE.test(id);
 
-/** Validate one property value. Throws InkboardError with a helpful message. */
+/** Validate one property value. Throws InkslateError with a helpful message. */
 function prop(type: ShapeType, key: string, v: unknown): unknown {
   switch (key) {
     case 'x':
@@ -288,7 +288,7 @@ export function defaultNextId(type: ShapeType, doc: Doc): string {
 
 /**
  * Apply operations to a document. Pure: returns a new document (unchanged shapes keep their identity),
- * the ops that really applied, and their inverse. Validates everything; throws InkboardError on bad input.
+ * the ops that really applied, and their inverse. Validates everything; throws InkslateError on bad input.
  */
 export function applyOps(doc: Doc, ops: readonly OpInput[], opts: ApplyOptions = {}): ApplyResult {
   const shapes: Record<string, Shape> = { ...doc.shapes };

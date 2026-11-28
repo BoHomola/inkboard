@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
-import { FONT_NAME, renderSvg, type Doc, type RenderOptions } from '@inkboard/core';
+import { FONT_NAME, renderSvg, type Doc, type RenderOptions } from '@inkslate/core';
 
 let fontFiles: string[] | null = null;
 function fonts(): string[] {

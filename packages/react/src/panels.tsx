@@ -1,4 +1,4 @@
-import { COLOR_NAMES, noteColor, relativeTime, strokeColor, tintColor, type BoardConnection, type BoardStore, type Color, type RevisionGroup, type Shape, type Theme } from '@inkboard/core';
+import { COLOR_NAMES, noteColor, relativeTime, strokeColor, tintColor, type BoardConnection, type BoardStore, type Color, type RevisionGroup, type Shape, type Theme } from '@inkslate/core';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Icon } from './icons.js';
 
