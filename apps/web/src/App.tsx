@@ -18,12 +18,6 @@ const recall = (k: string): string | null => {
     return mem[k] ?? null;
   }
 };
-const remember = (k: string, v: string): void => {
-  mem[k] = v;
-  try {
-    localStorage.setItem(k, v);
-  } catch { /* storage unavailable */ }
-};
 
 function useHash(): string {
   const [hash, setHash] = useState(location.hash);
@@ -61,13 +55,6 @@ const ago = (ts: string | null): string => {
   return `${Math.round(s / 86400)} d ago`;
 };
 
-const Logo = (): ReactElement => (
-  <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="8" fill="#2f6fed" />
-    <path d="M8 22c4-9 6 3 9-5s4-6 7-7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-  </svg>
-);
-
 function BoardList(): ReactElement {
   const [boards, setBoards] = useState<BoardInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,10 +89,6 @@ function BoardList(): ReactElement {
   };
   return (
     <div className="app-list">
-      <header>
-        <Logo />
-        <h1>Inkboard</h1>
-      </header>
       <form onSubmit={create} className="app-new">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name a new board…" aria-label="New board name" maxLength={60} />
         <button type="submit">Create board</button>
@@ -135,15 +118,15 @@ function BoardList(): ReactElement {
 }
 
 function BoardView({ id, theme }: { id: string; theme: 'light' | 'dark' }): ReactElement {
-  const [author, setAuthor] = useState(() => new URLSearchParams(location.search).get('author') ?? recall('inkboard-author') ?? '');
-  const [draft, setDraft] = useState('');
+  // Who edits: ?author=… in the URL (a host app sets it), else whatever was used last, else "guest".
+  const [author] = useState(() => new URLSearchParams(location.search).get('author') ?? new URLSearchParams(location.hash.split('?')[1] ?? '').get('author') ?? recall('inkboard-author') ?? 'guest');
   const [conn, setConn] = useState<BoardConnection | null>(null);
   const [title, setTitle] = useState(id);
   const handle = useRef<InkboardHandle>(null);
   const local = id === 'local';
   const localStore = useMemo(() => new BoardStore(), []);
   useEffect(() => {
-    if (local || !author) return;
+    if (local) return;
     const c = connectBoard({ url: '.', board: id, author, kind: 'human' });
     setConn(c);
     c.ready.then(() => setTitle(c.title || id)).catch(() => {});
@@ -165,57 +148,11 @@ function BoardView({ id, theme }: { id: string; theme: 'light' | 'dark' }): Reac
     return () => removeEventListener('beforeunload', warn);
   }, [conn]);
   useEffect(() => {
-    document.title = `${title} · Inkboard`;
+    document.title = title;
     (window as unknown as Record<string, unknown>).__inkboard = { get store() { return conn?.store ?? localStore; }, connection: conn, handle };
   }, [title, conn, localStore]);
 
-  if (!local && !author) {
-    return (
-      <div className="app-name">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const n = draft.trim() || 'guest';
-            remember('inkboard-author', n);
-            setAuthor(n);
-          }}
-        >
-          <Logo />
-          <h2>What should we call you?</h2>
-          <p>Your name is shown next to your changes in the board history.</p>
-          <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Your name" maxLength={40} />
-          <button type="submit">Open board</button>
-        </form>
-      </div>
-    );
-  }
-  return (
-    <div className="app-board">
-      <header>
-        <a href="#/" className="app-back" title="All boards" aria-label="All boards">
-          <Logo />
-        </a>
-        <b className="app-title">{local ? 'Local scratch board' : title}</b>
-        {!local && (
-          <button
-            type="button"
-            className="app-author"
-            title="Change your name"
-            onClick={() => {
-              const n = prompt('Your name', author)?.trim();
-              if (n) {
-                remember('inkboard-author', n);
-                setAuthor(n);
-              }
-            }}
-          >
-            {author}
-          </button>
-        )}
-      </header>
-      <main>{local ? <Inkboard ref={handle} store={localStore} theme={theme} autoFocus /> : conn ? <Inkboard ref={handle} connection={conn} theme={theme} autoFocus /> : null}</main>
-    </div>
-  );
+  return <div className="app-board">{local ? <Inkboard ref={handle} store={localStore} theme={theme} autoFocus /> : conn ? <Inkboard ref={handle} connection={conn} theme={theme} autoFocus /> : null}</div>;
 }
 
 export function App(): ReactElement {

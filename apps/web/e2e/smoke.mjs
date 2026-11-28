@@ -65,7 +65,7 @@ await page.mouse.move(180, 108, { steps: 4 });
 await page.mouse.up();
 await page.keyboard.up(' ');
 const origin = await at(page, 0, 0);
-check(Math.abs(origin.x - 180) < 2 && Math.abs(origin.y - 110) < 2, 'space + drag pans the board');
+check(Math.abs(origin.x - 180) < 2 && Math.abs(origin.y - 88) < 2, 'space + drag pans the board');
 
 await tool(page, 'rect');
 await drag(page, [100, 100], [300, 220]);

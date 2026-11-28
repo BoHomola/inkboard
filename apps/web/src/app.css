@@ -4,20 +4,13 @@ html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 500 14px/1.4 Inter, system-ui, sans-serif; overscroll-behavior: none; }
 button, input { font: inherit; color: inherit; }
 
-.app-board { height: 100dvh; display: flex; flex-direction: column; }
-.app-board header { flex: none; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 10px; border-bottom: 1px solid var(--border); background: var(--panel); }
-.app-back { display: grid; place-items: center; border-radius: 8px; }
-.app-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.app-author { border: 1px solid var(--border); background: transparent; border-radius: 999px; height: 28px; padding: 0 11px; cursor: pointer; color: var(--muted); max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-board main { flex: 1; min-height: 0; position: relative; }
+.app-board { height: 100dvh; position: relative; }
 
 .app-list { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
-.app-list header { display: flex; align-items: center; gap: 10px; }
-.app-list h1 { font-size: 20px; margin: 0; font-weight: 600; }
 .app-new { display: flex; gap: 8px; margin: 22px 0; }
-.app-new input, .app-name input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); outline: none; }
-.app-new input:focus, .app-name input:focus { border-color: var(--accent); }
-.app-new button, .app-name button { height: 42px; padding: 0 18px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
+.app-new input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); outline: none; }
+.app-new input:focus { border-color: var(--accent); }
+.app-new button { height: 42px; padding: 0 18px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; cursor: pointer; white-space: nowrap; }
 .app-list ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
 .app-list li { position: relative; }
 .app-list li a { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--panel); color: inherit; text-decoration: none; transition: box-shadow 0.15s, transform 0.15s; }
@@ -33,8 +26,3 @@ button, input { font: inherit; color: inherit; }
 .app-error { color: #e03e44; }
 .app-hint code { background: var(--border); padding: 2px 6px; border-radius: 6px; }
 
-.app-name { height: 100dvh; display: grid; place-items: center; padding: 20px; }
-.app-name form { display: flex; flex-direction: column; gap: 12px; width: min(360px, 100%); }
-.app-name h2 { margin: 6px 0 0; font-size: 20px; font-weight: 600; }
-.app-name p { margin: 0; color: var(--muted); }
-.app-name input { flex: none; }
