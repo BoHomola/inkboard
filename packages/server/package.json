@@ -1,6 +1,6 @@
 {
   "name": "inkslate",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Inkslate server, CLI and MCP server: boards as single SQLite files with full revision history, headless PNG rendering, live sync for the browser UI.",
   "license": "MIT",
   "type": "module",
@@ -28,7 +28,7 @@
     "prepack": "cp ../../README.md ../../LICENSE ."
   },
   "dependencies": {
-    "@inkslate/core": "0.1.0",
+    "@inkslate/core": "0.1.1",
     "@resvg/resvg-js": "^2.6.2"
   },
   "repository": {

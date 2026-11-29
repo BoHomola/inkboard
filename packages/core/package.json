@@ -1,6 +1,6 @@
 {
   "name": "@inkslate/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Inkslate core: document model, operations, history-friendly diffs, SVG renderer and text descriptions. No DOM, no dependencies.",
   "license": "MIT",
   "type": "module",

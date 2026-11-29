@@ -137,7 +137,7 @@ async function run(argv: string[]): Promise<void> {
   const cmd = args._.shift() ?? 'help';
   const json = flags.json === true;
 
-  if (flags.version) return out('inkslate 0.1.0');
+  if (flags.version) return out('inkslate 0.1.1');
   if (cmd === 'help' || flags.help) {
     const topic = cmd === 'help' ? args._[0] : undefined;
     return out(topic === 'ops' || topic === 'shapes' || topic === 'batch' ? HELP_OPS : topic === 'http' || topic === 'api' ? HELP_HTTP : HELP);

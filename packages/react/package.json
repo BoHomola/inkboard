@@ -1,6 +1,6 @@
 {
   "name": "@inkslate/react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Inkslate React component: an embeddable whiteboard (pen, text, boxes, notes, images, arrows) that syncs live with an inkslate server.",
   "license": "MIT",
   "type": "module",
@@ -24,7 +24,7 @@
     "prepack": "cp ../../LICENSE ."
   },
   "dependencies": {
-    "@inkslate/core": "0.1.0"
+    "@inkslate/core": "0.1.1"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",

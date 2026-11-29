@@ -125,7 +125,7 @@ export function runMcp(opts: { dir?: string; author?: string } = {}): Promise<vo
       return ok({
         protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18',
         capabilities: { tools: {} },
-        serverInfo: { name: 'inkslate', version: '0.1.0' },
+        serverInfo: { name: 'inkslate', version: '0.1.1' },
         instructions: 'Whiteboards with full history. Look with board_view (text + picture), change with board_edit, check again with board_view. People may be editing the same board in their browser at the same time.',
       });
     }
