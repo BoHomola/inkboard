@@ -165,6 +165,8 @@ export const Inkslate = forwardRef<InkslateHandle, InkslateProps>(function Inksl
   const lastTap = useRef({ t: 0, x: 0, y: 0 });
   const clipboard = useRef<Shape[]>([]);
   const pointerIn = useRef({ x: 0, y: 0, inside: false });
+  /** When the middle button was last released: Linux browsers paste the selection on that click, but here it pans. */
+  const middleUp = useRef(-1e9);
   const fitted = useRef<BoardStore | null>(null);
 
   const readOnly = !!props.readOnly || !!viewing;
@@ -781,6 +783,7 @@ export const Inkslate = forwardRef<InkslateHandle, InkslateProps>(function Inksl
   };
 
   const onPointerUp = (e: RPointerEvent<SVGSVGElement>) => {
+    if (e.button === 1) middleUp.current = performance.now();
     if (!pointers.current.has(e.pointerId)) return;
     const sp = localPoint(e);
     pointers.current.delete(e.pointerId);
@@ -1007,6 +1010,7 @@ export const Inkslate = forwardRef<InkslateHandle, InkslateProps>(function Inksl
   const onPaste = (e: React.ClipboardEvent) => {
     if (inField(e) || S.current.readOnly) return;
     e.preventDefault();
+    if (performance.now() - middleUp.current < 500) return; // middle-click paste of the selection (Linux)
     const at = pointerIn.current.inside ? toBoard(pointerIn.current) : viewCenter();
     const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
     if (files.length) {
